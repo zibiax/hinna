@@ -134,7 +134,7 @@ suspend fun refreshNearby(context: Context, c: Container) {
     else runCatching {
         val stops = c.backend.nearbyStops(loc.first, loc.second, 3_000)
         val perMode = closestPerMode(stops).filterKeys { it !in settings.hiddenModes }
-        val modes = se.martin.hinna.ui.nearby.orderModes(perMode, settings.preferredModes).take(3)
+        val modes = se.martin.hinna.ui.nearby.orderModes(perMode, settings.preferredModes)
         val now = Instant.now()
         val depCache = mutableMapOf<String, List<Departure>>()
         suspend fun depsOf(s: Stop) = depCache.getOrPut(s.key()) { runCatching { c.backend.departures(s) }.getOrDefault(emptyList()) }
@@ -161,8 +161,14 @@ suspend fun refreshNearby(context: Context, c: Container) {
                     .map { d -> d.toRow().copy(key = d.platform ?: (d.line + "|" + d.destination)) }
                     .groupBy { it.key }.values.flatMap { it.take(3) }
             }
-            BoardSection("${m.emoji} ${first.name}, ${first.walkMinutes ?: 1} min walk", rows.sortedBy { it.epoch })
-        }
+            Triple(m, first, BoardSection("${m.emoji} ${first.name}, ${first.walkMinutes ?: 1} min walk", rows.sortedBy { it.epoch }))
+        }.let { all ->
+            // Same rules as the app: something leaving within the hour, and no far modes when a close one exists
+            val hour = now.plusSeconds(3600).epochSecond
+            se.martin.hinna.ui.nearby.worthShowing(all, { it.first }, { it.second },
+                { t -> t.third.rows.any { r -> !r.cancelled && r.epoch in now.epochSecond..hour } },
+                { t -> t.third.rows.any { r -> !r.cancelled && r.epoch >= now.epochSecond } })
+        }.take(3).map { it.third }
         Board("Nearby", sections, updatedAt = System.currentTimeMillis())
     }.getOrElse { Board("Nearby", emptyList(), updatedAt = System.currentTimeMillis(), error = it.message) }
     list.forEach { save(context, NearbyWidget(), it, board) }

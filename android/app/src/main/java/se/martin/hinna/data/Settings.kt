@@ -50,7 +50,8 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
 
     val settings: Flow<Settings> = store.data.map { p ->
         Settings(
-            backendUrl = p[K.url] ?: BuildConfig.BACKEND_URL,
+            // A saved loopback address only worked through `adb reverse` during development
+            backendUrl = p[K.url]?.takeUnless { "127.0.0.1" in it || "localhost" in it } ?: BuildConfig.BACKEND_URL,
             appToken = p[K.token] ?: BuildConfig.APP_TOKEN,
             stepFree = p[K.stepFree] ?: false,
             preferredModes = modes(p[K.preferred]) ?: setOf(TransitMode.METRO, TransitMode.COMMUTER_RAIL),
@@ -75,7 +76,20 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun saveLastLocation(lat: Double, lon: Double) = store.edit {
         it[K.lastLat] = lat; it[K.lastLon] = lon; it[K.lastAt] = System.currentTimeMillis()
     }
+    private val TEST_LAT = doublePreferencesKey("test_lat")
+    private val TEST_LON = doublePreferencesKey("test_lon")
+
+    suspend fun setTestLocation(p: Pair<Double, Double>?) = store.edit {
+        if (p == null) { it.remove(TEST_LAT); it.remove(TEST_LON) } else { it[TEST_LAT] = p.first; it[TEST_LON] = p.second }
+    }
+
+    suspend fun testLocation(): Pair<Double, Double>? {
+        val p = store.data.first()
+        return p[TEST_LAT]?.let { la -> p[TEST_LON]?.let { lo -> la to lo } }
+    }
+
     suspend fun lastLocation(): Pair<Double, Double>? {
+        TestLocation.position.value?.let { return it }
         val p = store.data.first()
         val lat = p[K.lastLat] ?: return null
         val lon = p[K.lastLon] ?: return null

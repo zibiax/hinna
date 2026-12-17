@@ -459,6 +459,23 @@ func (s *Sweden) Departures(ctx context.Context, id string) ([]Departure, error)
 		url.Values{"key": {s.cfg.TrafiklabKey}}, nil, &resp); err != nil {
 		return nil, err
 	}
+	if len(resp.Departures) == 0 {
+		// Quiet (rural) stop: Trafiklab answers one hour at a time, so look further ahead for the
+		// next departures, up to 6 hours. Cached longer than usual: rural timetables don't move.
+		if hit, ok := lookahead.Get(id); ok {
+			resp = hit
+		} else {
+			now := time.Now().In(tzSE)
+			for h := 1; h <= 6 && len(resp.Departures) == 0; h++ {
+				at := now.Add(time.Duration(h) * time.Hour).Format("2006-01-02T15:04")
+				if err := getJSON(ctx, "trafiklab", trafiklabBase+"/departures/"+url.PathEscape(id)+"/"+at,
+					url.Values{"key": {s.cfg.TrafiklabKey}}, nil, &resp); err != nil {
+					break
+				}
+			}
+			lookahead.Put(id, resp)
+		}
+	}
 	out := make([]Departure, 0, len(resp.Departures))
 	modes := map[string]bool{}
 	for _, d := range resp.Departures {
@@ -821,3 +838,6 @@ func (s *Sweden) directionName(n string) string {
 	}
 	return n
 }
+
+// lookahead caches "next departures later" answers for quiet stops (see Departures).
+var lookahead = newTTLCache[tlDeparturesResponse](5*time.Minute, 5000)

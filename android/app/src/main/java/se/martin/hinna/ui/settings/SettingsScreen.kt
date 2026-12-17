@@ -124,6 +124,11 @@ fun SettingsScreen(onBack: () -> Unit, onFeedback: () -> Unit) {
             }
             HorizontalDivider()
 
+            if (se.martin.hinna.BuildConfig.DEBUG) {
+                TestLocationSection()
+                HorizontalDivider()
+            }
+
             Text("Feedback", style = MaterialTheme.typography.titleMedium)
             Text("Found a bug, a wrong boarding position, or have an idea?", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = onFeedback) { Text("Send feedback") }
@@ -140,5 +145,41 @@ fun SettingsScreen(onBack: () -> Unit, onFeedback: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
+}
+
+private val testPlaces = listOf(
+    "Göteborg Brunnsparken" to (57.7069 to 11.9679),
+    "Oslo Jernbanetorget" to (59.9118 to 10.7502),
+    "Uppsala C" to (59.8580 to 17.6460),
+    "Rural: Ljusnedal, Jämtland" to (62.5530 to 12.6170),
+)
+
+/** Debug builds only: pretend to be somewhere else, to test Nearby, the map and widgets. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TestLocationSection() {
+    val c = LocalContext.current.container
+    val scope = rememberCoroutineScope()
+    val current by se.martin.hinna.data.TestLocation.position.collectAsStateWithLifecycle()
+    var text by remember { mutableStateOf(current?.let { "%.5f, %.5f".format(it.first, it.second) } ?: "") }
+    fun use(p: Pair<Double, Double>?) {
+        se.martin.hinna.data.TestLocation.position.value = p
+        scope.launch { c.settings.setTestLocation(p) }
+        text = p?.let { "%.5f, %.5f".format(it.first, it.second) } ?: ""
+    }
+    Text("Test location (debug build)", style = MaterialTheme.typography.titleMedium)
+    Text(if (current == null) "Using your real location." else "Pretending to be at %.5f, %.5f.".format(current!!.first, current!!.second),
+        style = MaterialTheme.typography.bodySmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        testPlaces.forEach { (name, p) -> FilterChip(current == p, { use(p) }, label = { Text(name) }) }
+    }
+    OutlinedTextField(text, { text = it }, label = { Text("Latitude, longitude") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = {
+            val parts = text.split(",").mapNotNull { it.trim().toDoubleOrNull() }
+            if (parts.size == 2) use(parts[0] to parts[1])
+        }) { Text("Use these coordinates") }
+        if (current != null) OutlinedButton(onClick = { use(null) }) { Text("Use real location") }
     }
 }

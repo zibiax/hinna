@@ -15,9 +15,18 @@ import androidx.core.location.LocationRequestCompat
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flatMapLatest
 
 /** Location from the platform LocationManager only: works on GrapheneOS without Play Services.
  *  Never FusedLocationProviderClient (that lives in Google Play Services). */
+/** Debug builds: a fixed test position that replaces GPS everywhere (Settings or adb). */
+object TestLocation {
+    val position = kotlinx.coroutines.flow.MutableStateFlow<Pair<Double, Double>?>(null)
+    fun asLocation(p: Pair<Double, Double>) = Location("test").apply {
+        latitude = p.first; longitude = p.second; accuracy = 5f; time = System.currentTimeMillis()
+    }
+}
+
 class LocationRepository(private val context: Context) {
     private val lm = context.getSystemService(LocationManager::class.java)
 
@@ -43,13 +52,20 @@ class LocationRepository(private val context: Context) {
     /** Last known position across all providers: instant result while waiting for a fresh fix. */
     @SuppressLint("MissingPermission")
     fun lastKnown(): Location? {
+        TestLocation.position.value?.let { return TestLocation.asLocation(it) }
         if (!hasPermission()) return null
         return lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
             .maxByOrNull { it.time }
     }
 
     @SuppressLint("MissingPermission")
-    fun updates(minDistanceM: Float = 100f): Flow<Location> = callbackFlow {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun updates(minDistanceM: Float = 100f): Flow<Location> = TestLocation.position.flatMapLatest { test ->
+        if (test != null) kotlinx.coroutines.flow.flowOf(TestLocation.asLocation(test)) else realUpdates(minDistanceM)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun realUpdates(minDistanceM: Float): Flow<Location> = callbackFlow {
         if (!hasPermission()) {
             close(); return@callbackFlow
         }

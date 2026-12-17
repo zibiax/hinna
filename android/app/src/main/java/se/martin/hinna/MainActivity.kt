@@ -48,6 +48,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(intent: android.content.Intent?) {
+        // Debug builds: adb shell am start -n se.martin.hinna/.MainActivity --ef mock_lat 57.7 --ef mock_lon 11.97
+        if (BuildConfig.DEBUG && intent != null) {
+            val clear = intent.getBooleanExtra("mock_clear", false)
+            val lat = intent.getFloatExtra("mock_lat", Float.NaN).toDouble()
+            val lon = intent.getFloatExtra("mock_lon", Float.NaN).toDouble()
+            val p = if (clear) null else if (!lat.isNaN() && !lon.isNaN()) lat to lon else Unit
+            if (p != Unit) {
+                @Suppress("UNCHECKED_CAST") val pos = p as Pair<Double, Double>?
+                se.martin.hinna.data.TestLocation.position.value = pos
+                kotlinx.coroutines.runBlocking { container.settings.setTestLocation(pos) }
+            }
+        }
         if (intent?.getBooleanExtra(se.martin.hinna.disruptions.EXTRA_OPEN_DISRUPTIONS, false) == true) {
             container.openDisruptions.value = true
         }

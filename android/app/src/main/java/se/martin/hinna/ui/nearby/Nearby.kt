@@ -115,6 +115,28 @@ fun mergeDirections(mode: TransitMode, stops: List<Stop>, deps: Map<String, List
     return shown to from.filterKeys { k -> shown.any { it.id == k } }
 }
 
+/** How far a mode's closest stop is, relative to how far people normally walk for that mode (1.0 = at the limit). */
+fun reach(mode: TransitMode, stop: Stop): Double =
+    (stop.effectiveM ?: 0).toDouble() / (modeRadiusM[mode] ?: 1000)
+
+/**
+ * Which modes are worth showing: only those with a departure within the hour, and when at least one
+ * mode is within normal walking distance, none that are further than that (in the countryside a
+ * nearby bus beats a train station 4 km away). If nothing is close, the far options still show.
+ */
+fun <T> worthShowing(
+    groups: List<T>, mode: (T) -> TransitMode, stop: (T) -> Stop, hasSoonDeparture: (T) -> Boolean,
+    hasAnyDeparture: (T) -> Boolean = { true },
+): List<T> {
+    val soon = groups.filter(hasSoonDeparture)
+    val close = soon.filter { reach(mode(it), stop(it)) <= 1.0 }
+    if (close.isNotEmpty()) return close
+    if (soon.isNotEmpty()) return soon
+    // Nothing leaves within the hour (countryside, late night): show the nearest options that have
+    // a later departure rather than an empty screen
+    return groups.filter(hasAnyDeparture).sortedBy { reach(mode(it), stop(it)) }.take(2)
+}
+
 /** Closest stop for each mode within that mode's walking radius (guide §9.1a). */
 data class FavoriteRow(val stop: Stop, val departures: List<Departure>)
 
@@ -151,9 +173,9 @@ fun nextPerPlatform(deps: List<Departure>, max: Int = 4): List<Departure> =
 fun closestPerMode(stops: List<Stop>): Map<TransitMode, List<Stop>> =
     TransitMode.selectable.associateWith { mode ->
         // Walking distance, not straight line: across water the "closest" stop can be a long walk.
-        // Up to 2.5× a mode's usual radius is still listed; orderModes puts it last.
-        stops.filter { mode in it.modeSet && (it.effectiveM ?: 0) <= (modeRadiusM[mode] ?: 1000) * 2.5 }
-            .sortedBy { it.effectiveM ?: 0 }
+        // No distance cut-off here: worthShowing() hides far modes when a close one exists, and in
+        // the countryside the one bus stop 2 km away is exactly what you need to see.
+        stops.filter { mode in it.modeSet }.sortedBy { it.effectiveM ?: 0 }
     }.filterValues { it.isNotEmpty() }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -222,14 +244,16 @@ class NearbyViewModel(private val c: Container) : ViewModel() {
             val chosen = perMode.flatMap { (m, l) -> if (m in mergedModes) l.take(4) else l.take(1) }.distinctBy { it.key() }
             val deps = chosen.map { s -> async { s.key() to runCatching { c.backend.departures(s) }.getOrDefault(emptyList()) } }
                 .awaitAll().toMap()
-            orderModes(perMode, preferred).mapNotNull { mode ->
+            val hour = java.time.Instant.now().plusSeconds(3600)
+            worthShowing(orderModes(perMode, preferred).mapNotNull { mode ->
                 val list = perMode[mode] ?: return@mapNotNull null
                 val stop = list.first()
                 if (mode in mergedModes) {
                     val (rows, from) = mergeDirections(mode, list.take(4), deps, java.time.Instant.now())
                     ModeGroup(mode, stop, rows, list.drop(1).filter { s -> from.values.none { it.key() == s.key() } }.take(3), from)
                 } else ModeGroup(mode, stop, nextPerPlatform(deps[stop.key()].orEmpty().filter { it.transitMode == mode }), list.drop(1).take(3))
-            }
+            }, { it.mode }, { it.stop }, { g -> g.departures.any { !it.cancelled && it.time.isBefore(hour) } },
+                { g -> g.departures.any { !it.cancelled } })
         } catch (e: Exception) {
             error = e.message; last.groups
         }
