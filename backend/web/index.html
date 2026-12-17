@@ -127,6 +127,7 @@ header.hero {
   color: var(--night); background: var(--signal);
   border: 0; border-radius: 999px; padding: 0.8rem 1.4rem 0.7rem; cursor: pointer;
 }
+.top-dl { margin-left: 1.25rem; font-weight: 700; }
 .near button:disabled { opacity: 0.6; cursor: progress; }
 .near p { color: var(--slate); font-size: 0.95rem; margin: 0.75rem 0 0; max-width: 26rem; }
 .near p.error { color: var(--late); }
@@ -186,6 +187,15 @@ p { margin: 0 0 1rem; }
 .facts p { color: var(--slate); margin: 0; }
 
 .get { font-size: 1.25rem; }
+.dl { margin-bottom: 2rem; }
+.dl-button {
+  display: inline-block; text-decoration: none;
+  font-weight: 800; font-size: 1.2rem;
+  color: var(--night); background: var(--signal);
+  border-radius: 999px; padding: 0.95rem 1.7rem 0.85rem;
+}
+.dl-meta { color: var(--slate); font-size: 0.95rem; margin: 0.75rem 0 1.25rem; }
+.dl-meta code { font-family: inherit; overflow-wrap: anywhere; }
 footer { padding: 2rem 0 3rem; border-top: 1px solid var(--rule); color: var(--slate); font-size: 0.9rem; }
 footer p { max-width: 46rem; }
 
@@ -209,6 +219,7 @@ footer p { max-width: 46rem; }
       <p class="where">An Android app for buses, trams, metro, trains and ferries. "Hinna" is Swedish for making it in time.</p>
       <div class="near">
         <button type="button" id="near">Show departures near me</button>
+        <a class="top-dl" id="top-dl" href="#get" hidden>Download for Android</a>
         <p id="near-status">Uses your location once to find the closest stops in Sweden or Norway. It isn't stored.</p>
       </div>
     </div>
@@ -294,7 +305,12 @@ footer p { max-width: 46rem; }
 
   <section aria-labelledby="get">
     <h2 id="get">Get Hinna</h2>
-    <p class="get measure">Hinna is in testing and not in any app store yet. Email <a href="mailto:hinna@evenbom.se?subject=Hinna">hinna@evenbom.se</a> to try it, or to report a bug or a wrong boarding position.</p>
+    <div id="dl" class="dl" hidden>
+      <a class="dl-button" href="/download" download>Download for Android</a>
+      <p class="dl-meta" id="dl-meta"></p>
+      <p class="measure">Hinna isn't in an app store yet, so you install it yourself. Open the file once it has downloaded, and if Android asks, allow your browser to install apps. Later versions install over it and keep your favourites.</p>
+    </div>
+    <p class="get measure">Questions, bugs or a wrong boarding position: email <a href="mailto:hinna@evenbom.se?subject=Hinna">hinna@evenbom.se</a>.</p>
   </section>
 </div>
 
@@ -353,6 +369,17 @@ footer p { max-width: 46rem; }
   render();
   window.hinnaExample = setInterval(tick, 5000);
 })();
+
+// Download: show the button once a release has been published
+fetch("/download/latest.json").then(function (r) { return r.ok ? r.json() : null; }).then(function (ri) {
+  if (!ri) return;
+  var mb = Math.round(ri.size / 1048576);
+  var date = new Date(ri.published).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  document.querySelector(".dl-button").textContent = "Download Hinna " + ri.version + " for Android";
+  document.getElementById("dl-meta").innerHTML = mb + " MB, published " + date + ". SHA-256 <code>" + ri.sha256 + "</code>";
+  document.getElementById("dl").hidden = false;
+  document.getElementById("top-dl").hidden = false;
+}).catch(function () {});
 
 // Live: the closest stops' departures, from the Hinna backend
 (function () {

@@ -104,6 +104,8 @@ fun OsmMap(
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
+            // Forget the style first: updates still queued for this frame must not touch a dead map
+            style = null; map = null
             mapView.onPause(); mapView.onStop(); mapView.onDestroy()
         }
     }
@@ -115,6 +117,7 @@ fun OsmMap(
                 m.cameraPosition = CameraPosition.Builder().target(initialCenter).zoom(initialZoom).build()
                 m.uiSettings.isAttributionEnabled = true   // © OpenStreetMap contributors, OpenFreeMap
                 m.uiSettings.isLogoEnabled = false
+                style = null
                 m.setStyle(if (dark) STYLE_DARK else STYLE_LIGHT) { s ->
                     addLayers(s)
                     style = s
@@ -181,7 +184,7 @@ fun OsmMap(
     LaunchedEffect(style, showMyLocation) {
         val s = style ?: return@LaunchedEffect
         val m = map ?: return@LaunchedEffect
-        if (showMyLocation && LocationRepository(context).hasPermission()) {
+        if (showMyLocation && s.isFullyLoaded && LocationRepository(context).hasPermission()) {
             // Default location engine = platform LocationManager, so this works without Play Services
             m.locationComponent.activateLocationComponent(
                 LocationComponentActivationOptions.builder(context, s).useDefaultLocationEngine(true).build()
@@ -191,6 +194,14 @@ fun OsmMap(
         }
     }
 }
+
+/**
+ * A GeoJSON source of this style, or null once the style is gone (map left the screen, or a new
+ * style replaced it). MapLibre throws instead of returning null in that case, and the throw
+ * happens on the main thread, so it would take the whole app down.
+ */
+private fun Style.source(id: String): GeoJsonSource? =
+    if (!isFullyLoaded) null else try { getSourceAs<GeoJsonSource>(id) } catch (_: IllegalStateException) { null }
 
 private fun addLayers(s: Style) {
     s.addSource(GeoJsonSource("route"))
@@ -257,7 +268,7 @@ private fun setStops(s: Style, stops: List<Stop>) {
             addStringProperty("color", hex(primaryMode(it)))
         }
     }
-    s.getSourceAs<GeoJsonSource>("stops")?.setGeoJson(FeatureCollection.fromFeatures(f))
+    s.source("stops")?.setGeoJson(FeatureCollection.fromFeatures(f))
 }
 
 private fun setVehicles(s: Style, vehicles: List<Vehicle>) {
@@ -268,11 +279,11 @@ private fun setVehicles(s: Style, vehicles: List<Vehicle>) {
             addStringProperty("color", hexOf(lineColor(it.line, TransitMode.of(it.mode))))
         }
     }
-    s.getSourceAs<GeoJsonSource>("vehicles")?.setGeoJson(FeatureCollection.fromFeatures(f))
+    s.source("vehicles")?.setGeoJson(FeatureCollection.fromFeatures(f))
 }
 
 private fun setTracked(s: Style, at: LatLng?, v: Vehicle?) {
-    val src = s.getSourceAs<GeoJsonSource>("tracked") ?: return
+    val src = s.source("tracked") ?: return
     if (at == null || v == null) {
         src.setGeoJson(FeatureCollection.fromFeatures(emptyList())); return
     }
@@ -290,7 +301,7 @@ private fun setRoute(s: Style, route: List<RouteSegment>) {
             addStringProperty("color", hex(seg.mode))
         }
     }
-    s.getSourceAs<GeoJsonSource>("route")?.setGeoJson(FeatureCollection.fromFeatures(f))
+    s.source("route")?.setGeoJson(FeatureCollection.fromFeatures(f))
 }
 
 /**
