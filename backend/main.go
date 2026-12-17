@@ -138,6 +138,8 @@ func (s *Server) routes() http.Handler {
 	m.HandleFunc("POST /api/admin/overrides", s.admin(s.adminAddOverride))
 	m.HandleFunc("DELETE /api/admin/overrides/{id}", s.admin(s.adminDeleteOverride))
 	m.HandleFunc("POST /api/admin/refresh-stops", s.admin(s.adminRefreshStops))
+	m.HandleFunc("GET /web/nearby", s.webNearby)
+	m.Handle("GET /", site())
 	m.HandleFunc("GET /api/admin/usage", s.admin(func(w http.ResponseWriter, r *http.Request) { usage.Handle(w, r) }))
 	return s.middleware(m)
 }

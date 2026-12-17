@@ -12,6 +12,14 @@ val localProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+/** local.properties for local builds, environment variables in CI (GitHub Actions secrets). */
+fun prop(key: String, envKey: String, default: String? = null): String? =
+    System.getenv(envKey)?.takeIf { it.isNotBlank() } ?: localProps.getProperty(key) ?: default
+
+// CI sets these: HINNA_VERSION_CODE = run number, HINNA_VERSION_NAME = tag without the "v"
+val ciVersionCode = System.getenv("HINNA_VERSION_CODE")?.toIntOrNull()
+val ciVersionName = System.getenv("HINNA_VERSION_NAME")?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "se.martin.hinna"
     compileSdk = 36
@@ -21,19 +29,36 @@ android {
         applicationId = "se.martin.hinna"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = ciVersionCode ?: 1
+        versionName = ciVersionName ?: "0.1.0"
         // Only the backend URL and its app token live in the APK. Trafiklab keys stay on the server.
-        buildConfigField("String", "BACKEND_URL", "\"${localProps.getProperty("hinna.backendUrl", "http://127.0.0.1:8090")}\"")
-        buildConfigField("String", "APP_TOKEN", "\"${localProps.getProperty("hinna.appToken", "")}\"")
+        buildConfigField("String", "BACKEND_URL", "\"${prop("hinna.backendUrl", "HINNA_BACKEND_URL", "http://127.0.0.1:8090")}\"")
+        buildConfigField("String", "APP_TOKEN", "\"${prop("hinna.appToken", "HINNA_APP_TOKEN", "")}\"")
+    }
+
+    // Release key: a keystore file plus passwords, from local.properties or CI env. Without one,
+    // release builds fall back to the debug key (installable, but not upgradable from CI builds).
+    val keystore = prop("hinna.keystore", "HINNA_KEYSTORE")?.let { rootProject.file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = keystore
+            storePassword = prop("hinna.keystorePassword", "HINNA_KEYSTORE_PASSWORD")
+            keyAlias = prop("hinna.keyAlias", "HINNA_KEY_ALIAS", "hinna")
+            keyPassword = prop("hinna.keyPassword", "HINNA_KEY_PASSWORD") ?: storePassword
+        }
     }
 
     buildTypes {
+        debug {
+            // Dev builds install next to the release app instead of replacing it
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug") // replace with your release key
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     buildFeatures {
