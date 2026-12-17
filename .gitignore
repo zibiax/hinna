@@ -1,0 +1,11 @@
+.env
+local.properties
+.gradle/
+build/
+*.iml
+.idea/
+__pycache__/
+*.osm.pbf
+tools/*.sqlite
+guide.md
+Departure-App-OSM-Guide.md

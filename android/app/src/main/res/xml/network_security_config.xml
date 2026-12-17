@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The backend is self-hosted: allow plain HTTP so a LAN / adb-reverse URL works.
+     Use HTTPS (e.g. behind Caddy or a Cloudflare tunnel) when the backend is on the internet. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

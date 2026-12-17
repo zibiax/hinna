@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Android 11+ package visibility: the ticket apps Hinna can open (tickets/TicketApps.kt) -->
+    <queries>
+        <package android:name="com.sl.SLBiljetter" />
+        <package android:name="se.ul.app" />
+        <package android:name="com.vaesttrafik.vaesttrafik" />
+        <package android:name="se.skanetrafiken.washington" />
+        <package android:name="no.ruter.reise" />
+        <package android:name="se.sj.android" />
+    </queries>
+
+    <application
+        android:name=".App"
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Hinna">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Widgets -->
+        <receiver android:name=".widget.FavoriteStopWidgetReceiver" android:exported="true"
+            android:label="@string/widget_favorite_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/favorite_stop_widget_info" />
+        </receiver>
+        <receiver android:name=".widget.NearbyWidgetReceiver" android:exported="true"
+            android:label="@string/widget_nearby_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/nearby_widget_info" />
+        </receiver>
+        <receiver android:name=".widget.CommuteWidgetReceiver" android:exported="true"
+            android:label="@string/widget_commute_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/commute_widget_info" />
+        </receiver>
+
+        <activity android:name=".widget.FavoriteStopConfigActivity" android:exported="true"
+            android:theme="@style/Theme.Hinna">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".widget.CommuteConfigActivity" android:exported="true"
+            android:theme="@style/Theme.Hinna">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

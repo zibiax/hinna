@@ -1,0 +1,13 @@
+services:
+  hinna-backend:
+    build: ./backend
+    container_name: hinna-backend
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${HINNA_PORT:-8080}:8080"
+    volumes:
+      - hinna-data:/data
+
+volumes:
+  hinna-data:

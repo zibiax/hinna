@@ -1,0 +1,23 @@
+{
+  "_comment": "Curated boarding advice that beats the computed answer. Loaded into SQLite at startup whenever this file changes. stop_key = Trafiklab area id / NSR:StopPlace id (see /api/layouts). heading_deg = direction of travel when arriving (0 = north). target_* = where the traveller is going next. Add rows from user feedback (/api/admin/feedback).",
+  "overrides": [
+    {
+      "stop_key": "740021661",
+      "line": "17",
+      "part": "MIDDLE",
+      "reason": "Stairs and escalators in the middle of the platform"
+    },
+    {
+      "stop_key": "740021661",
+      "line": "18",
+      "part": "MIDDLE",
+      "reason": "Stairs and escalators in the middle of the platform"
+    },
+    {
+      "stop_key": "740021661",
+      "line": "19",
+      "part": "MIDDLE",
+      "reason": "Stairs and escalators in the middle of the platform"
+    }
+  ]
+}
