@@ -1,5 +1,8 @@
 services:
   hinna-backend:
+    # Docker Hub image built by .github/workflows/backend-image.yml (set HINNA_IMAGE in .env,
+    # e.g. youruser/hinna-backend:latest). Without it, `docker compose up --build` builds locally.
+    image: ${HINNA_IMAGE:-hinna-backend:local}
     build: ./backend
     container_name: hinna-backend
     restart: unless-stopped

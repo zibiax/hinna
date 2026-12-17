@@ -833,7 +833,7 @@ func (s *Server) journeyVehicle(w http.ResponseWriter, r *http.Request) {
 	// Västra Götaland: Västtrafik's own departures + positions (it has no Trafiklab real-time feed)
 	if s.vehicles.vt.Enabled() && (strings.HasPrefix(jid, "VT:") || (jid == "" && vtArea.contains(lat, lon))) {
 		at, _ := time.Parse(time.RFC3339, qv.Get("time"))
-		v, j, atStop, err := s.vehicles.vt.Journey(r.Context(), jid, qv.Get("line"), at, lat, lon)
+		v, j, atStop, err := s.vehicles.vt.Journey(r.Context(), jid, qv.Get("line"), qv.Get("dest"), qv.Get("platform"), at, lat, lon)
 		if err != nil && v == nil && j == "" {
 			writeUpstream(w, err)
 			return

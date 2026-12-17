@@ -35,6 +35,28 @@ goroutines for thousands of concurrent requests. Scaling features built in: shar
 request coalescing (100 users at one station = 1 upstream call), an in-memory grid index for
 nearby stops, WAL-mode SQLite with concurrent readers.
 
+### Deploying (Docker Hub + Raspberry Pi)
+
+`.github/workflows/backend-image.yml` vets the Go code, then builds `linux/amd64` and
+`linux/arm64` images (cross-compiled, no emulation for the Go build) and pushes
+`<user>/hinna-backend:latest` plus a `sha-…` tag on every push to `master` that touches `backend/`.
+
+One-time setup:
+
+```sh
+gh secret set DOCKERHUB_USERNAME     # your Docker Hub user name
+gh secret set DOCKERHUB_TOKEN        # Docker Hub → Account settings → Personal access tokens (Read & Write)
+```
+
+On the Pi (`~/hinna` holds `docker-compose.yml` and `.env`):
+
+```sh
+# .env: HINNA_IMAGE=<user>/hinna-backend:latest
+docker compose pull && docker compose up -d
+```
+
+Watchtower on the Pi then picks up new images by itself (it polls every 15 min).
+
 ### API (all under `/api`, header `X-App-Token` when `APP_TOKEN` is set)
 
 | Endpoint | |

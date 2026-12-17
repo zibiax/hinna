@@ -146,6 +146,7 @@ class Backend(private val settings: SettingsRepository) : TransitProvider {
     suspend fun journeyVehicle(leg: se.martin.hinna.model.Leg, knownJourney: String?): JourneyVehicle =
         get("/api/journey-vehicle", "country" to (leg.country ?: "SE"), "journey_id" to (knownJourney ?: leg.journeyId),
             "stop_id" to leg.from.stopId, "line" to leg.line, "mode" to leg.mode, "time" to leg.start,
+            "dest" to leg.direction, "platform" to leg.from.platform,
             "lat" to leg.from.lat, "lon" to leg.from.lon)
 
     suspend fun sendAppFeedback(message: String, replyTo: String, category: String?, diagnostics: Map<String, String>) {

@@ -107,10 +107,15 @@ func (p vtPosition) vehicle() Vehicle {
 
 type vtDeparture struct {
 	DetailsReference string `json:"detailsReference"`
-	PlannedTime      string `json:"plannedTime"`
-	EstimatedTime    string `json:"estimatedTime"`
-	ServiceJourney   struct {
-		Line vtLine `json:"line"`
+	StopPoint        struct {
+		Platform string `json:"platform"`
+	} `json:"stopPoint"`
+	PlannedTime    string `json:"plannedTime"`
+	EstimatedTime  string `json:"estimatedTime"`
+	ServiceJourney struct {
+		Line             vtLine      `json:"line"`
+		Direction        string      `json:"direction"`
+		DirectionDetails vtDirection `json:"directionDetails"`
 	} `json:"serviceJourney"`
 }
 
@@ -233,7 +238,7 @@ func (v *Vasttrafik) departures(ctx context.Context, gid string) ([]vtDeparture,
 // Journey finds "your" vehicle for a leg boarding at (lat, lon): the departure on that stop's
 // board with the same line and time gives the journey reference the positions carry. Returns the
 // vehicle (nil if not out yet), the journey id to reuse, and the expected time at the stop.
-func (v *Vasttrafik) Journey(ctx context.Context, jid, line string, at time.Time, lat, lon float64) (*Vehicle, string, string, error) {
+func (v *Vasttrafik) Journey(ctx context.Context, jid, line, dest, platform string, at time.Time, lat, lon float64) (*Vehicle, string, string, error) {
 	ref := strings.TrimPrefix(jid, "VT:")
 	gid, err := v.stopArea(ctx, lat, lon)
 	if err != nil || gid == "" {
@@ -257,6 +262,16 @@ func (v *Vasttrafik) Journey(ctx context.Context, jid, line string, at time.Time
 			continue
 		}
 		if d.ServiceJourney.Line.number() != line {
+			continue
+		}
+		// The board lists both directions of a line; keep the one heading where the leg goes
+		// Same platform (e.g. "B1") settles it; otherwise compare direction names, which can differ
+		// between sources ("Doktor Sydows gata" vs "Guldheden")
+		samePlatform := platform != "" && strings.EqualFold(platform, d.StopPoint.Platform)
+		if !samePlatform && dest != "" && !sameDirection(dest, d.ServiceJourney.DirectionDetails.ShortDirection+" "+d.ServiceJourney.Direction) {
+			continue
+		}
+		if platform != "" && d.StopPoint.Platform != "" && !samePlatform {
 			continue
 		}
 		for _, ts := range []string{d.EstimatedTime, d.PlannedTime} {
@@ -318,4 +333,23 @@ func (v *Vasttrafik) fetchPositions(ctx context.Context, b BBox, depth int) ([]v
 		}
 	}
 	return all, nil
+}
+
+// sameDirection: does a departure's direction text name the leg's destination? Compares the
+// first significant word without accents ("Tynnered Opaltorget" ~ "Tynnered").
+func sameDirection(legDest, depDirection string) bool {
+	lw, dw := words(legDest), words(depDirection)
+	if len(lw) == 0 || len(dw) == 0 {
+		return true
+	}
+	first := lw[0]
+	if first == "goteborg" && len(lw) > 1 { // ResRobot prefixes the city
+		first = lw[1]
+	}
+	for _, w := range dw {
+		if strings.HasPrefix(w, first) || strings.HasPrefix(first, w) && len(w) >= 4 {
+			return true
+		}
+	}
+	return false
 }
