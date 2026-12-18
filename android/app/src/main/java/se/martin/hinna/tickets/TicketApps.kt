@@ -44,9 +44,12 @@ private val ENTUR = TicketSeller("Entur", null, "https://entur.no/")
 val SJ = TicketSeller("SJ", "se.sj.android", "https://www.sj.se/")
 
 // Rough county areas; the first match wins, so smaller regions come first.
-// SL is listed before UL because their boxes overlap north of Stockholm.
+// The Stockholm and Uppsala boxes overlap, so the parts of Uppsala län that reach south
+// (Uppsala's southern districts, Knivsta, Håbo/Bålsta) come before SL.
 private val regions = listOf(
-    Region(58.70, 17.20, 59.85, 19.60, SL),         // Stockholms län (south of the Uppsala border)
+    Region(59.68, 17.20, 60.00, 18.10, UL),         // Uppsala, Knivsta (Märsta and Sigtuna are further south)
+    Region(59.50, 17.20, 59.68, 17.58, UL),         // Håbo (Bålsta), west of Upplands-Bro
+    Region(58.70, 17.20, 59.85, 19.60, SL),         // Stockholms län
     Region(59.30, 16.70, 60.80, 18.90, UL),         // Uppsala län
     Region(57.10, 11.00, 59.30, 14.50, VASTTRAFIK), // Västra Götaland
     Region(55.30, 12.40, 56.55, 14.60, SKANE),      // Skåne
@@ -57,14 +60,35 @@ private val regions = listOf(
 fun ticketSellerAt(lat: Double, lon: Double, country: String?): TicketSeller? =
     regions.firstOrNull { it.contains(lat, lon) }?.seller ?: if (country == "NO") ENTUR else null
 
-/** Sellers needed for a trip: every region its legs touch (both ends of each leg, in travel
- *  order, so SL → UL shows two buttons), plus SJ when a leg needs SJ's own ticket. */
+// ResRobot's operator names for the county operators. The operator decides which ticket is
+// valid (a UL bus in southern Uppsala takes UL tickets, an SL pendeltåg to Uppsala SL tickets),
+// so it beats the map boxes.
+private val operatorSellers = listOf(
+    "upplands lokaltrafik" to UL, "storstockholms lokaltrafik" to SL,
+    "västtrafik" to VASTTRAFIK, "skånetrafiken" to SKANE, "ruter" to RUTER,
+)
+
+private fun sellerForOperator(operator: String?): TicketSeller? {
+    val op = operator?.trim()?.lowercase() ?: return null
+    if (op == "ul") return UL
+    if (op == "sl") return SL
+    return operatorSellers.firstOrNull { op.contains(it.first) }?.second
+}
+
+/** Sellers needed for a trip, in travel order: each leg's operator, or for an unknown operator
+ *  the regions at both ends of the leg (so SL → UL shows two buttons), plus SJ when a leg needs
+ *  SJ's own ticket. */
 fun ticketSellersFor(trip: se.martin.hinna.model.Trip): List<TicketSeller> {
     val out = mutableListOf<TicketSeller>()
     for (leg in trip.legs) {
         if (leg.mode == "WALK") continue
         if (leg.ownTicket) {
             if ((leg.operator ?: "").startsWith("SJ")) out += SJ
+            continue
+        }
+        val byOperator = sellerForOperator(leg.operator)
+        if (byOperator != null) {
+            out += byOperator
             continue
         }
         for (p in listOf(leg.from, leg.to)) {
