@@ -94,6 +94,7 @@ data class TripUi(
     val avoid: List<se.martin.hinna.model.LineRef> = emptyList(),
     val loadingEarlier: Boolean = false,
     val loadingLater: Boolean = false,
+    val fewestTransfers: Boolean = false,  // loaded from settings
 )
 
 class TripViewModel(private val c: Container) : ViewModel() {
@@ -136,6 +137,17 @@ class TripViewModel(private val c: Container) : ViewModel() {
     fun setTime(t: ZonedDateTime?, arriveBy: Boolean) { ui.value = ui.value.copy(time = t, arriveBy = arriveBy); search() }
     fun select(i: Int?) { ui.value = ui.value.copy(selected = i) }
 
+    init {
+        viewModelScope.launch { ui.value = ui.value.copy(fewestTransfers = c.settings.current().fewestTransfers) }
+    }
+
+    fun setFewestTransfers(v: Boolean) {
+        if (v == ui.value.fewestTransfers) return
+        ui.value = ui.value.copy(fewestTransfers = v)
+        viewModelScope.launch { c.settings.setFewestTransfers(v) }
+        search()
+    }
+
     private suspend fun fromPlace(u: TripUi): TripPlace? =
         u.from ?: c.location.lastKnown()?.let { TripPlace(name = "My location", lat = it.latitude, lon = it.longitude) }
             ?: c.settings.lastLocation()?.let { (la, lo) -> TripPlace(name = "My location", lat = la, lon = lo) }
@@ -144,14 +156,18 @@ class TripViewModel(private val c: Container) : ViewModel() {
         val st = c.settings.current()
         // Always with seconds: OffsetDateTime.toString() drops ":00" seconds
         val iso = time?.toOffsetDateTime()?.format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
-        return TripRequest(from, to, iso, arriveBy, st.stepFree, u.avoid, st.allowSeparateTickets)
+        return TripRequest(from, to, iso, arriveBy, st.stepFree, u.avoid, st.allowSeparateTickets,
+            prefer = if (u.fewestTransfers) "fewest_transfers" else "fastest")
     }
 
     private fun tripKey(t: Trip) = t.start + "|" + t.end + "|" + t.legs.joinToString(",") { (it.line ?: it.mode) }
 
-    /** Merge new trips into the list: no duplicates, sorted by arrival, "Fastest" recomputed. */
+    /** Merge new trips into the list: no duplicates, sorted by arrival (fewest changes first if
+     *  that's the preference), "Fastest" recomputed. */
     private fun merge(old: List<Trip>, new: List<Trip>): List<Trip> {
-        val all = (old + new).distinctBy(::tripKey).sortedWith(compareBy({ it.endTime }, { it.startTime }))
+        val byArrival = compareBy<Trip>({ it.endTime }, { it.startTime })
+        val order = if (ui.value.fewestTransfers) compareBy<Trip> { it.changes }.then(byArrival) else byArrival
+        val all = (old + new).distinctBy(::tripKey).sortedWith(order)
         val fastest = all.minByOrNull { t -> java.time.Duration.between(t.startTime ?: return@minByOrNull Long.MAX_VALUE, t.endTime ?: return@minByOrNull Long.MAX_VALUE).toMinutes() }
         return all.map { it.copy(fastest = all.size > 1 && it === fastest) }
     }
@@ -194,7 +210,7 @@ class TripViewModel(private val c: Container) : ViewModel() {
         ui.value = u.copy(loading = true, error = null, selected = null)
         val req = request(u, from, to, u.time, u.arriveBy)
         ui.value = runCatching { c.backend.trips(req) }
-            .fold({ ui.value.copy(loading = false, trips = it, error = if (it.isEmpty())
+            .fold({ ui.value.copy(loading = false, trips = merge(emptyList(), it), error = if (it.isEmpty())
                 (if (u.avoid.isNotEmpty()) "No connections without line ${u.avoid.joinToString(", ") { a -> a.line }}. Remove a line below to allow it." else "No connections found")
                 else null) },
                 { ui.value.copy(loading = false, error = it.message) })
@@ -278,6 +294,10 @@ fun TripScreen() {
                     (if (ui.arriveBy) "Arrive " else "Depart ") + day + clockFmt.format(t)
                 } ?: "Later…")
             })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(!ui.fewestTransfers, { vm.setFewestTransfers(false) }, label = { Text("Quickest") })
+            FilterChip(ui.fewestTransfers, { vm.setFewestTransfers(true) }, label = { Text("Fewest changes") })
         }
         if (editing != null) {
             if (editing == "from") DropdownMenuItem(
@@ -419,6 +439,8 @@ private fun TripCard(t: Trip, onAvoid: (Leg) -> Unit, onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 10.dp))
                 Text(dur(t))
             }
+            Text(when (t.changes) { 0 -> "Direct"; 1 -> "1 change"; else -> "${t.changes} changes" },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 t.legs.forEach { l ->

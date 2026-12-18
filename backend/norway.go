@@ -259,8 +259,8 @@ func depTime(d Departure) string {
 }
 
 const tripQ = `
-query($from: Location!, $to: Location!, $dt: DateTime, $arriveBy: Boolean, $banned: InputBanned, $n: Int) {
-  trip(from: $from, to: $to, dateTime: $dt, arriveBy: $arriveBy, numTripPatterns: $n, banned: $banned) {
+query($from: Location!, $to: Location!, $dt: DateTime, $arriveBy: Boolean, $banned: InputBanned, $n: Int, $transferPenalty: Int) {
+  trip(from: $from, to: $to, dateTime: $dt, arriveBy: $arriveBy, numTripPatterns: $n, banned: $banned, transferPenalty: $transferPenalty) {
     tripPatterns {
       expectedStartTime expectedEndTime duration
       legs {
@@ -338,8 +338,12 @@ func (n *Norway) lineIDs(ctx context.Context, avoid []DisruptionLine) []string {
 	return ids
 }
 
-func (n *Norway) Trips(ctx context.Context, from, to TripPlace, when *time.Time, arriveBy bool, avoid []DisruptionLine) ([]*Trip, error) {
+// fewestTransfers makes Entur weigh each change like 15 extra minutes of travel.
+func (n *Norway) Trips(ctx context.Context, from, to TripPlace, when *time.Time, arriveBy bool, avoid []DisruptionLine, fewestTransfers bool) ([]*Trip, error) {
 	vars := map[string]any{"from": enturLocation(from), "to": enturLocation(to), "arriveBy": arriveBy, "n": 5}
+	if fewestTransfers {
+		vars["transferPenalty"] = 900
+	}
 	if ids := n.lineIDs(ctx, avoid); len(ids) > 0 {
 		vars["banned"] = map[string]any{"lines": ids}
 		vars["n"] = 6

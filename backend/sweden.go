@@ -638,8 +638,9 @@ func needsOwnTicket(catOutL, operator string) bool {
 
 // Trips plans with ResRobot. Unless separate tickets are allowed, trips using services that
 // need their own ticket are dropped, paging forward until there are enough left.
+// maxChange limits the number of changes (-1: no limit).
 func (s *Sweden) Trips(ctx context.Context, from, to TripPlace, when *time.Time, arriveBy bool,
-	avoid []DisruptionLine, allowSeparate bool) ([]*Trip, error) {
+	avoid []DisruptionLine, allowSeparate bool, maxChange int) ([]*Trip, error) {
 	if s.cfg.ResRobotKey == "" {
 		return nil, upstream("resrobot", 503, "RESROBOT_KEY is not set on the server")
 	}
@@ -662,6 +663,9 @@ func (s *Sweden) Trips(ctx context.Context, from, to TripPlace, when *time.Time,
 	}
 	if arriveBy {
 		q.Set("searchForArrival", "1")
+	}
+	if maxChange >= 0 {
+		q.Set("maxChange", strconv.Itoa(maxChange))
 	}
 	if len(avoid) > 0 {
 		// HAFAS line filter: "!" excludes a line. The caller also post-filters.

@@ -126,6 +126,8 @@ data class TripRequest(
     @SerialName("step_free") val stepFree: Boolean = false,
     @SerialName("avoid_lines") val avoidLines: List<LineRef> = emptyList(),
     @SerialName("allow_separate_tickets") val allowSeparateTickets: Boolean = false,
+    /** "fastest" or "fewest_transfers" */
+    val prefer: String = "fastest",
 )
 
 /** A line as people know it: number + mode (+ where, since numbers repeat between regions). */
@@ -226,6 +228,8 @@ data class Trip(val legs: List<Leg>, val start: String? = null, val end: String?
     val startTime: Instant? get() = start?.let(::parseTime)
     val endTime: Instant? get() = end?.let(::parseTime)
     val firstRide: Leg? get() = legs.firstOrNull { it.mode != "WALK" }
+    /** Number of times you change vehicle */
+    val changes: Int get() = (legs.count { it.mode != "WALK" } - 1).coerceAtLeast(0)
 }
 
 @Serializable

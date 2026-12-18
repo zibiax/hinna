@@ -477,6 +477,9 @@ func (s *Server) trips(w http.ResponseWriter, r *http.Request) {
 		Avoid    []DisruptionLine `json:"avoid_lines"`
 		// Off by default: only trips valid with the regional ticket
 		AllowSeparateTickets bool `json:"allow_separate_tickets"`
+		// "fewest_transfers" ranks trips by number of changes and searches for ones with fewer
+		// changes; anything else ("fastest", empty) ranks by arrival
+		Prefer string `json:"prefer"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, "bad JSON: "+err.Error())
@@ -488,12 +491,16 @@ func (s *Server) trips(w http.ResponseWriter, r *http.Request) {
 	}
 	req.From.Country, req.To.Country = s.countryFor(req.From), s.countryFor(req.To)
 	useEntur := req.From.Country == "NO" || req.To.Country == "NO"
+	fewest := req.Prefer == "fewest_transfers"
 	var trips []*Trip
 	var err error
 	if useEntur {
-		trips, err = s.no.Trips(r.Context(), req.From, req.To, req.Time.ptr(), req.ArriveBy, req.Avoid)
+		trips, err = s.no.Trips(r.Context(), req.From, req.To, req.Time.ptr(), req.ArriveBy, req.Avoid, fewest)
 	} else {
-		trips, err = s.se.Trips(r.Context(), req.From, req.To, req.Time.ptr(), req.ArriveBy, req.Avoid, req.AllowSeparateTickets)
+		trips, err = s.se.Trips(r.Context(), req.From, req.To, req.Time.ptr(), req.ArriveBy, req.Avoid, req.AllowSeparateTickets, -1)
+		if err == nil && fewest {
+			trips = s.fewerChanges(r.Context(), trips, req.From, req.To, req.Time.ptr(), req.ArriveBy, req.Avoid, req.AllowSeparateTickets)
+		}
 	}
 	if err != nil {
 		writeUpstream(w, err)
@@ -511,7 +518,7 @@ func (s *Server) trips(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	rankTrips(trips)
+	rankTrips(trips, fewest)
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
@@ -762,9 +769,83 @@ func relevantNames(stops []Stop, q string) []Stop {
 	return out
 }
 
-// rankTrips puts the trip that gets you there first on top (ties: shorter trip first) and
-// marks the one with the shortest travel time.
-func rankTrips(trips []*Trip) {
+// changes: how many times you change vehicle (transit legs minus one)
+func (t *Trip) changes() int {
+	n := 0
+	for _, l := range t.Legs {
+		if l.Mode != "WALK" {
+			n++
+		}
+	}
+	return max(n-1, 0)
+}
+
+// fewerChanges: ResRobot ranks by arrival, so a direct bus 10 minutes slower than a trip with
+// two changes may not be among the results at all. Ask again with fewer changes allowed until
+// nothing more turns up, keeping trips that aren't much later than the quickest one
+// (a direct bus two hours later isn't an alternative).
+func (s *Server) fewerChanges(ctx context.Context, trips []*Trip, from, to TripPlace, when *time.Time,
+	arriveBy bool, avoid []DisruptionLine, allowSeparate bool) []*Trip {
+	if len(trips) == 0 {
+		return trips
+	}
+	least := trips[0].changes()
+	var bestEnd, bestStart time.Time
+	for _, t := range trips {
+		least = min(least, t.changes())
+		if e := tripTime(t.End); bestEnd.IsZero() || e.Before(bestEnd) {
+			bestEnd = e
+		}
+		if st := tripTime(t.Start); bestStart.IsZero() || st.After(bestStart) {
+			bestStart = st
+		}
+	}
+	const slack = time.Hour
+	for mc := least - 1; mc >= 0; mc-- {
+		more, err := s.se.Trips(ctx, from, to, when, arriveBy, avoid, allowSeparate, mc)
+		if err != nil || len(more) == 0 {
+			break
+		}
+		added := false
+		for _, t := range more {
+			if (!arriveBy && tripTime(t.End).After(bestEnd.Add(slack))) || (arriveBy && tripTime(t.Start).Before(bestStart.Add(-slack))) {
+				continue
+			}
+			trips = append(trips, t)
+			added = true
+		}
+		if !added {
+			break
+		}
+	}
+	// The same trip can come back from both searches
+	seen := map[string]bool{}
+	out := trips[:0]
+	for _, t := range trips {
+		k := deref(t.Start) + deref(t.End)
+		for _, l := range t.Legs {
+			k += "|" + deref(l.Line)
+		}
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func tripTime(p *string) time.Time {
+	if p == nil {
+		return time.Time{}
+	}
+	t, _ := time.Parse(time.RFC3339, *p)
+	return t
+}
+
+// rankTrips puts the trip that gets you there first on top (ties: shorter trip first), or with
+// fewestChanges the trips with the fewest changes first, and marks the one with the shortest
+// travel time.
+func rankTrips(trips []*Trip, fewestChanges bool) {
 	parse := func(p *string) time.Time {
 		if p == nil {
 			return time.Time{}
@@ -774,6 +855,9 @@ func rankTrips(trips []*Trip) {
 	}
 	dur := func(t *Trip) time.Duration { return parse(t.End).Sub(parse(t.Start)) }
 	sort.SliceStable(trips, func(i, j int) bool {
+		if ci, cj := trips[i].changes(), trips[j].changes(); fewestChanges && ci != cj {
+			return ci < cj
+		}
 		ei, ej := parse(trips[i].End), parse(trips[j].End)
 		if !ei.Equal(ej) {
 			return ei.Before(ej)

@@ -29,6 +29,8 @@ data class Settings(
     val lastChip: TransitMode?,
     val showVehicles: Boolean,
     val allowSeparateTickets: Boolean,
+    /** Trip planner: rank by fewest changes instead of arrival */
+    val fewestTransfers: Boolean,
 )
 
 class SettingsRepository(private val store: DataStore<Preferences>) {
@@ -41,6 +43,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         val chip = stringPreferencesKey("last_chip")
         val vehicles = booleanPreferencesKey("show_vehicles")
         val separate = booleanPreferencesKey("allow_separate_tickets")
+        val fewest = booleanPreferencesKey("fewest_transfers")
         val lastLat = doublePreferencesKey("last_lat")
         val lastLon = doublePreferencesKey("last_lon")
         val lastAt = longPreferencesKey("last_loc_at")
@@ -59,6 +62,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
             lastChip = p[K.chip]?.let { c -> TransitMode.entries.firstOrNull { it.name == c } },
             showVehicles = p[K.vehicles] ?: true,
             allowSeparateTickets = p[K.separate] ?: false,
+            fewestTransfers = p[K.fewest] ?: false,
         )
     }.distinctUntilChanged()   // DataStore emits on every write (e.g. last location); only real changes matter
 
@@ -68,6 +72,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     suspend fun setStepFree(v: Boolean) = store.edit { it[K.stepFree] = v }
     suspend fun setShowVehicles(v: Boolean) = store.edit { it[K.vehicles] = v }
     suspend fun setAllowSeparateTickets(v: Boolean) = store.edit { it[K.separate] = v }
+    suspend fun setFewestTransfers(v: Boolean) = store.edit { it[K.fewest] = v }
     suspend fun setPreferred(m: Set<TransitMode>) = store.edit { it[K.preferred] = m.joinToString(",") { x -> x.name } }
     suspend fun setHidden(m: Set<TransitMode>) = store.edit { it[K.hidden] = m.joinToString(",") { x -> x.name } }
     suspend fun setLastChip(m: TransitMode?) = store.edit { if (m == null) it.remove(K.chip) else it[K.chip] = m.name }
