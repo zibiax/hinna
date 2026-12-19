@@ -93,6 +93,9 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         return p[TEST_LAT]?.let { la -> p[TEST_LON]?.let { lo -> la to lo } }
     }
 
+    /** When [lastLocation] was saved (epoch ms) */
+    suspend fun lastLocationAt(): Long? = store.data.first()[K.lastAt]
+
     suspend fun lastLocation(): Pair<Double, Double>? {
         TestLocation.position.value?.let { return it }
         val p = store.data.first()

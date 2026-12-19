@@ -44,6 +44,48 @@ class LocationRepository(private val context: Context) {
         if (isEmpty() && lm.isProviderEnabled(LocationManager.PASSIVE_PROVIDER)) add(LocationManager.PASSIVE_PROVIDER)
     }
 
+    /** "Allow all the time": location while Hinna isn't on screen (the Nearby widget). */
+    fun hasBackgroundPermission(): Boolean = hasPermission() && (Build.VERSION.SDK_INT < 29 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED)
+
+    /** A fresh fix from whichever provider answers first, or null after [timeoutMs]. In the
+     *  background this only works with [hasBackgroundPermission]. */
+    @SuppressLint("MissingPermission")
+    suspend fun current(timeoutMs: Long = 20_000): Location? {
+        TestLocation.position.value?.let { return TestLocation.asLocation(it) }
+        if (!hasPermission()) return null
+        val ps = providers().filter { it != LocationManager.PASSIVE_PROVIDER }
+        if (ps.isEmpty()) return null
+        return kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                val listener = object : LocationListenerCompat {
+                    override fun onLocationChanged(l: Location) {
+                        LocationManagerCompat.removeUpdates(lm, this)
+                        if (cont.isActive) cont.resumeWith(Result.success(l))
+                    }
+                }
+                val request = LocationRequestCompat.Builder(1_000L)
+                    .setQuality(LocationRequestCompat.QUALITY_BALANCED_POWER_ACCURACY).build()
+                ps.forEach { p ->
+                    runCatching { LocationManagerCompat.requestLocationUpdates(lm, p, request, listener, Looper.getMainLooper()) }
+                }
+                cont.invokeOnCancellation { LocationManagerCompat.removeUpdates(lm, listener) }
+            }
+        }
+    }
+
+    /** Hands every position other apps (navigation, maps, the camera…) get to [intent], at no
+     *  battery cost of its own. Needs [hasBackgroundPermission] to keep working while Hinna is closed. */
+    @SuppressLint("MissingPermission")
+    fun watchPassively(intent: android.app.PendingIntent, minDistanceM: Float) {
+        if (!hasPermission()) return
+        runCatching { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 60_000L, minDistanceM, intent) }
+    }
+
+    fun stopWatching(intent: android.app.PendingIntent) {
+        runCatching { lm.removeUpdates(intent) }
+    }
+
     /** False on de-Googled phones until the user enables an OS network-location service
      *  (GrapheneOS: Settings → Location → Location services → Network location). Without it,
      *  indoor fixes depend on GPS alone. */

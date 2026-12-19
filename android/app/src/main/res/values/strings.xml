@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Hinna</string>
-    <string name="widget_favorite_name">Favorite stop</string>
-    <string name="widget_favorite_desc">Next departures from one of your favorite stops</string>
+    <string name="widget_favorite_name">Closest stop</string>
+    <string name="widget_favorite_desc">Next departures from the stop where you are, or from a favorite stop you choose</string>
     <string name="widget_nearby_name">Nearby</string>
     <string name="widget_nearby_desc">Next departures from the closest stop of each mode</string>
     <string name="widget_commute_name">Commute</string>

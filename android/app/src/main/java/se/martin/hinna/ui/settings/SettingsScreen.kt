@@ -124,6 +124,9 @@ fun SettingsScreen(onBack: () -> Unit, onFeedback: () -> Unit) {
             }
             HorizontalDivider()
 
+            WidgetLocationSection()
+            HorizontalDivider()
+
             if (se.martin.hinna.BuildConfig.DEBUG) {
                 TestLocationSection()
                 HorizontalDivider()
@@ -157,6 +160,41 @@ private val testPlaces = listOf(
 
 /** Debug builds only: pretend to be somewhere else, to test Nearby, the map and widgets. */
 @OptIn(ExperimentalLayoutApi::class)
+/** "Allow all the time": the widgets can only follow you while Hinna is closed with it. */
+@Composable
+private fun WidgetLocationSection() {
+    val ctx = LocalContext.current
+    val loc = ctx.container.location
+    var allowed by remember { mutableStateOf(loc.hasBackgroundPermission()) }
+    // Back from the system screen: read the answer again
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                allowed = loc.hasBackgroundPermission()
+                se.martin.hinna.widget.WidgetLocation.sync(ctx)
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        allowed = ok || loc.hasBackgroundPermission()
+        se.martin.hinna.widget.WidgetLocation.sync(ctx)
+        se.martin.hinna.widget.WidgetRefreshWorker.now(ctx)
+    }
+    Text("Widgets", style = MaterialTheme.typography.titleMedium)
+    Text(if (allowed) "The Closest stop and Nearby widgets follow you, also while Hinna is closed."
+        else "To show the stops where you are while Hinna is closed, the widgets need location set to \"Allow all the time\". Otherwise they use where you last opened Hinna.",
+        style = MaterialTheme.typography.bodySmall)
+    if (!allowed) OutlinedButton(onClick = {
+        if (!loc.hasPermission()) return@OutlinedButton   // foreground location first (asked on Nearby)
+        if (android.os.Build.VERSION.SDK_INT >= 29) ask.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+    }, enabled = loc.hasPermission()) { Text("Allow location all the time") }
+    if (!loc.hasPermission()) Text("Allow location on the Nearby screen first.", style = MaterialTheme.typography.bodySmall)
+}
+
 @Composable
 private fun TestLocationSection() {
     val c = LocalContext.current.container

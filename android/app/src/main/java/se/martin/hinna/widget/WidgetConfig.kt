@@ -71,10 +71,18 @@ abstract class WidgetConfigActivity : ComponentActivity() {
 }
 
 @Composable
-private fun FavoriteList(title: String, favs: List<Stop>, selected: (Stop) -> Boolean = { false }, onPick: (Stop) -> Unit) {
+private fun FavoriteList(title: String, favs: List<Stop>, selected: (Stop) -> Boolean = { false },
+                         onNearest: (() -> Unit)? = null, onPick: (Stop) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Text(title, style = MaterialTheme.typography.titleLarge)
-        if (favs.isEmpty()) Text("No favorites yet. Star a stop in Hinna first.", Modifier.padding(top = 12.dp), color = Color.Gray)
+        if (onNearest != null) {
+            Column(Modifier.fillMaxWidth().clickable { onNearest() }.padding(vertical = 12.dp)) {
+                Text("📍 Closest stop")
+                Text("Follows you: a starred stop when you're near one, else the closest station",
+                    style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            }
+            HorizontalDivider()
+        } else if (favs.isEmpty()) Text("No favorites yet. Star a stop in Hinna first.", Modifier.padding(top = 12.dp), color = Color.Gray)
         LazyColumn {
             items(favs, key = { it.key() }) { s ->
                 Row(Modifier.fillMaxWidth().clickable { onPick(s) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -94,7 +102,9 @@ class FavoriteStopConfigActivity : WidgetConfigActivity() {
     override fun Content() {
         val favs by container.favorites.favorites.collectAsStateWithLifecycle(emptyList())
         val scope = rememberCoroutineScope()
-        FavoriteList("Show departures from", favs) { s -> scope.launch { save(json.encodeToString(s.copy(distanceM = null))) } }
+        FavoriteList("Show departures from", favs, onNearest = { scope.launch { save(NEAREST) } }) { s ->
+            scope.launch { save(json.encodeToString(s.copy(distanceM = null))) }
+        }
     }
 }
 

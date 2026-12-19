@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Optional ("Allow all the time"): lets the Nearby widget follow you while Hinna is closed -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Android 11+ package visibility: the ticket apps Hinna can open (tickets/TicketApps.kt) -->
@@ -52,6 +54,7 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/nearby_widget_info" />
         </receiver>
+        <receiver android:name=".widget.WidgetLocationReceiver" android:exported="false" />
         <receiver android:name=".widget.CommuteWidgetReceiver" android:exported="true"
             android:label="@string/widget_commute_name">
             <intent-filter>

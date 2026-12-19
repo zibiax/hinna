@@ -122,18 +122,20 @@ private fun BoardContent(board: Board?, emptyText: String) {
     }
 }
 
-class FavoriteStopWidget : BoardWidget("Choose a stop")
+class FavoriteStopWidget : BoardWidget("Closest stop")
 class NearbyWidget : BoardWidget("Nearby")
 class CommuteWidget : BoardWidget("Set up commute")
 
 class FavoriteStopWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = FavoriteStopWidget()
     override fun onEnabled(context: Context) { super.onEnabled(context); WidgetRefreshWorker.now(context) }
+    override fun onDisabled(context: Context) { super.onDisabled(context); WidgetLocation.sync(context) }
 }
 
 class NearbyWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = NearbyWidget()
     override fun onEnabled(context: Context) { super.onEnabled(context); WidgetRefreshWorker.now(context) }
+    override fun onDisabled(context: Context) { super.onDisabled(context); WidgetLocation.sync(context) }
 }
 
 class CommuteWidgetReceiver : GlanceAppWidgetReceiver() {

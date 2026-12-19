@@ -55,18 +55,30 @@ data class Board(val title: String, val sections: List<BoardSection>, val note: 
 data class CommuteConfig(val from: TripPlace, val to: TripPlace, val swapAfterNoon: Boolean = true)
 
 val CONFIG_KEY = stringPreferencesKey("config")
+/** Favorite-stop widget config meaning "the closest stop, wherever I am" (also the default) */
+const val NEAREST = "nearest"
 val BOARD_KEY = stringPreferencesKey("board")
 
 fun Departure.toRow() = BoardRow(line, destination, mode, time.epochSecond, cancelled, realtime)
 
 class WidgetRefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
-    override suspend fun doWork(): Result = runCatching {
+    override suspend fun doWork(): Result {
         val c = applicationContext.container
-        refreshFavorites(applicationContext, c)
-        refreshNearby(applicationContext, c)
-        refreshCommute(applicationContext, c)
-    }.fold({ Result.success() }, { Result.retry() })
+        // Each kind on its own: one failing must not leave the others stale
+        val given = inputData.getDouble("lat", Double.NaN).takeUnless { it.isNaN() }?.let { la ->
+            la to inputData.getDouble("lon", 0.0)
+        }
+        val here = Here(c, given)
+        val results = listOf(
+            runCatching { refreshFavorites(applicationContext, c, here) },
+            runCatching { refreshNearby(applicationContext, c, here) },
+            runCatching { refreshCommute(applicationContext, c) },
+        )
+        WidgetLocation.sync(applicationContext)
+        return if (results.any { it.exceptionOrNull().let { e -> e != null && e !is kotlinx.coroutines.CancellationException } }) Result.retry()
+        else Result.success()
+    }
 
     companion object {
         fun schedule(context: Context) {
@@ -77,10 +89,13 @@ class WidgetRefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWor
             )
         }
 
-        fun now(context: Context) {
+        /** Refresh now; [at] is a position just received (saves waiting for a new fix). */
+        fun now(context: Context, at: android.location.Location? = null) {
+            val data = androidx.work.Data.Builder()
+            if (at != null) data.putDouble("lat", at.latitude).putDouble("lon", at.longitude)
             WorkManager.getInstance(context).enqueueUniqueWork(
                 "widget-refresh-now", ExistingWorkPolicy.REPLACE,
-                OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
+                OneTimeWorkRequestBuilder<WidgetRefreshWorker>().setInputData(data.build())
                     .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED)).build()
             )
         }
@@ -111,28 +126,91 @@ private suspend fun save(context: Context, widget: GlanceAppWidget, id: GlanceId
 private suspend fun ids(context: Context, cls: Class<out GlanceAppWidget>) =
     GlanceAppWidgetManager(context).getGlanceIds(cls)
 
-suspend fun refreshFavorites(context: Context, c: Container) {
+/** The position for this refresh, looked up once and shared by the widgets that need it. */
+class Here(private val c: Container, private val given: Pair<Double, Double>?) {
+    private var done = false
+    private var value: Pair<Pair<Double, Double>?, String?> = null to null
+    suspend fun get(): Pair<Pair<Double, Double>?, String?> {
+        if (!done) { value = widgetPosition(c, given); done = true }
+        return value
+    }
+}
+
+/** A starred stop this close beats the generally closest station */
+private const val FAVORITE_NEAR_M = 600
+
+/** "Within reason": the closest stop worth showing. A nearby favorite first; else the top stop
+ *  of the app's Nearby ranking (rail counts as closer than buses, hidden modes are skipped)
+ *  that has something leaving within the hour. */
+private suspend fun closestStop(c: Container, at: Pair<Double, Double>): Stop? {
+    val here = android.location.Location("here").apply { latitude = at.first; longitude = at.second }
+    fun dist(s: Stop) = here.distanceTo(android.location.Location("s").apply { latitude = s.lat; longitude = s.lon })
+    c.favorites.current().map { it to dist(it) }.filter { it.second <= FAVORITE_NEAR_M }.minByOrNull { it.second }
+        ?.let { (s, d) -> return s.copy(distanceM = d.toInt()) }
+    val settings = c.settings.current()
+    val stops = c.backend.nearbyStops(at.first, at.second, 3_000)
+    val perMode = closestPerMode(stops).filterKeys { it !in settings.hiddenModes }
+    val ranked = se.martin.hinna.ui.nearby.orderModes(perMode, settings.preferredModes).map { perMode.getValue(it).first() }.distinctBy { it.key() }
+    val hour = Instant.now().plusSeconds(3600)
+    for (s in ranked.take(4)) {
+        val deps = runCatching { c.backend.departures(s) }.getOrDefault(emptyList())
+        if (deps.any { !it.cancelled && it.time.isBefore(hour) }) return s
+    }
+    return ranked.firstOrNull()
+}
+
+suspend fun refreshFavorites(context: Context, c: Container, here: Here) {
     val widget = FavoriteStopWidget()
     for (id in ids(context, FavoriteStopWidget::class.java)) {
         val prefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
-        val stop = prefs[CONFIG_KEY]?.let { runCatching { json.decodeFromString<Stop>(it) }.getOrNull() }
-            ?: c.favorites.current().firstOrNull() ?: continue
+        // No stop chosen (the launcher may skip the setup screen) = follow you
+        val fixed = prefs[CONFIG_KEY]?.takeIf { it != NEAREST }?.let { runCatching { json.decodeFromString<Stop>(it) }.getOrNull() }
+        val now = System.currentTimeMillis()
         val board = runCatching {
-            Board(stop.name, listOf(BoardSection(null, c.backend.departures(stop).take(10).map { it.toRow() })),
-                updatedAt = System.currentTimeMillis())
-        }.getOrElse { Board(stop.name, emptyList(), updatedAt = System.currentTimeMillis(), error = it.message) }
+            var note: String? = null
+            val stop = fixed ?: run {
+                val (at, locNote) = here.get()
+                note = locNote
+                at?.let { closestStop(c, it) }
+            } ?: return@runCatching Board("Closest stop", emptyList(), note ?: "No stops within 3 km", now)
+            val title = if (fixed != null) stop.name else "📍 ${stop.name}" + (stop.walkMinutes?.let { ", $it min walk" } ?: "")
+            Board(title, listOf(BoardSection(null, c.backend.departures(stop).take(10).map { it.toRow() })), note, updatedAt = now)
+        }.getOrElse { Board(fixed?.name ?: "Closest stop", emptyList(), updatedAt = now, error = it.message) }
         save(context, widget, id, board)
     }
 }
 
-suspend fun refreshNearby(context: Context, c: Container) {
+/** Where the Nearby widget should look: a position just handed over, a fresh fix, a recent
+ *  last-known one, or (with a note saying how old it is) where Hinna was last opened. */
+private suspend fun widgetPosition(c: Container, given: Pair<Double, Double>?): Pair<Pair<Double, Double>?, String?> {
+    if (given != null) return given to null
+    val now = System.currentTimeMillis()
+    val recent = c.location.lastKnown()?.takeIf { now - it.time < 2 * 60_000 }
+    val fix = recent ?: c.location.current(20_000)
+        ?: c.location.lastKnown()?.takeIf { now - it.time < 15 * 60_000 }
+    if (fix != null) {
+        c.settings.saveLastLocation(fix.latitude, fix.longitude)
+        return (fix.latitude to fix.longitude) to null
+    }
+    val saved = c.settings.lastLocation() ?: return null to (
+        if (!c.location.hasPermission()) "Open Hinna and allow location" else "Open Hinna once to get your location")
+    val at = c.settings.lastLocationAt()
+    val old = at == null || now - at > 30 * 60_000
+    val why = if (!c.location.hasBackgroundPermission()) "Allow location all the time in Hinna's settings to follow you"
+        else "No position right now"
+    return saved to (if (old) "Where you were ${at?.let { se.martin.hinna.ui.common.clockFmt.format(Instant.ofEpochMilli(it)) } ?: "earlier"}. $why" else null)
+}
+
+suspend fun refreshNearby(context: Context, c: Container, here: Here) {
     val list = ids(context, NearbyWidget::class.java)
     if (list.isEmpty()) return
     val settings = c.settings.current()
-    val loc = c.location.lastKnown()?.let { it.latitude to it.longitude } ?: c.settings.lastLocation()
-    val board = if (loc == null) Board("Nearby", emptyList(), "Open Hinna once to get your location", System.currentTimeMillis())
+    val (loc, locNote) = here.get()
+    val board = if (loc == null) Board("Nearby", emptyList(), locNote, System.currentTimeMillis())
     else runCatching {
+        // "Within reason": stops you could walk to (the app's own limit for far rail stations)
         val stops = c.backend.nearbyStops(loc.first, loc.second, 3_000)
+        if (stops.isEmpty()) return@runCatching Board("Nearby", emptyList(), locNote ?: "No stops within 3 km", System.currentTimeMillis())
         val perMode = closestPerMode(stops).filterKeys { it !in settings.hiddenModes }
         val modes = se.martin.hinna.ui.nearby.orderModes(perMode, settings.preferredModes)
         val now = Instant.now()
@@ -169,7 +247,7 @@ suspend fun refreshNearby(context: Context, c: Container) {
                 { t -> t.third.rows.any { r -> !r.cancelled && r.epoch in now.epochSecond..hour } },
                 { t -> t.third.rows.any { r -> !r.cancelled && r.epoch >= now.epochSecond } })
         }.take(3).map { it.third }
-        Board("Nearby", sections, updatedAt = System.currentTimeMillis())
+        Board("Nearby", sections, locNote, updatedAt = System.currentTimeMillis())
     }.getOrElse { Board("Nearby", emptyList(), updatedAt = System.currentTimeMillis(), error = it.message) }
     list.forEach { save(context, NearbyWidget(), it, board) }
 }

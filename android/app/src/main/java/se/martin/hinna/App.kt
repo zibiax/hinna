@@ -41,6 +41,7 @@ class App : Application() {
         MapLibre.getInstance(this)
         container = Container(this)
         WidgetRefreshWorker.schedule(this)
+        se.martin.hinna.widget.WidgetLocation.sync(this)
         se.martin.hinna.disruptions.DisruptionWorker.schedule(this)
         if (BuildConfig.DEBUG) kotlinx.coroutines.runBlocking {
             se.martin.hinna.data.TestLocation.position.value = container.settings.testLocation()
