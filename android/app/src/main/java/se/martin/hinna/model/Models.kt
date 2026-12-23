@@ -61,6 +61,7 @@ data class Stop(
     val flag: String get() = if (country == "NO") "🇳🇴" else "🇸🇪"
     /** Favorites compare by id, not by distance from wherever they were saved. */
     fun key() = "$country:$id"
+    fun toTripPlace() = TripPlace(id = id, name = name, lat = lat, lon = lon, country = country)
 }
 
 @Serializable
@@ -102,6 +103,8 @@ data class Place(
     val modes: List<String> = emptyList(),
 ) {
     fun toTripPlace() = TripPlace(id = id, name = name, lat = lat, lon = lon, country = country)
+    /** A stop result as a Stop, for starring it; null for addresses. */
+    fun toStop(): Stop? = if (kind == "stop" && id != null) Stop(id, name, lat, lon, country, modes) else null
 }
 
 @Serializable

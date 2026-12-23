@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -222,6 +223,8 @@ class TripViewModel(private val c: Container) : ViewModel() {
         c.savedTrips.toggle(se.martin.hinna.model.SavedTrip(u.from, to))
     }
 
+    fun toggleFavorite(s: se.martin.hinna.model.Stop) = viewModelScope.launch { c.favorites.toggle(s) }
+
     fun openSaved(t: se.martin.hinna.model.SavedTrip) {
         ui.value = ui.value.copy(from = t.from, to = t.to, trips = emptyList(), selected = null)
         search()
@@ -241,6 +244,10 @@ fun TripScreen() {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val sugg by vm.suggestions.collectAsStateWithLifecycle()
     val saved by c.savedTrips.trips.collectAsStateWithLifecycle(emptyList())
+    val favs by c.favorites.favorites.collectAsStateWithLifecycle(emptyList())
+    val favKeys = favs.map { it.key() }.toSet()
+    val star = se.martin.hinna.ui.theme.HinnaTheme.board.minutesNow
+    val quiet = se.martin.hinna.ui.theme.HinnaTheme.board.quiet
     val prefill by c.tripPrefill.collectAsStateWithLifecycle()
     val avoidHandoff by c.tripAvoid.collectAsStateWithLifecycle()
     LaunchedEffect(prefill, avoidHandoff) { vm.consumePrefill() }
@@ -303,8 +310,29 @@ fun TripScreen() {
             if (editing == "from") DropdownMenuItem(
                 text = { Text("My location") }, leadingIcon = { Icon(Icons.Default.MyLocation, null) },
                 onClick = { vm.setFrom(null); editing = null })
+            val q = text.trim()
+            // Starred stops first: all of them before you type, then the ones whose name matches
+            val favPicks = favs.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
+            val favPickKeys = favPicks.map { it.key() }.toSet()
             LazyColumn(Modifier.fillMaxWidth()) {
-                itemsIndexed(sugg) { _, p ->
+                items(favPicks, key = { "fav" + it.key() }) { s ->
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(s.name)
+                                if (s.modes.isNotEmpty()) Text(s.modes.joinToString(" ") { TransitMode.of(it).emoji }, style = MaterialTheme.typography.bodySmall)
+                            }
+                        },
+                        leadingIcon = { Icon(Icons.Default.Star, null, tint = star) },
+                        onClick = {
+                            if (editing == "from") vm.setFrom(s.toTripPlace()) else vm.setTo(s.toTripPlace())
+                            editing = null
+                        },
+                    )
+                }
+                // A starred stop is already listed above
+                itemsIndexed(sugg.filter { p -> p.toStop()?.key() !in favPickKeys }) { _, p ->
+                    val asStop = p.toStop()
                     DropdownMenuItem(
                         text = {
                             Column {
@@ -312,6 +340,12 @@ fun TripScreen() {
                                 if (p.modes.isNotEmpty()) Text(p.modes.joinToString(" ") { TransitMode.of(it).emoji }, style = MaterialTheme.typography.bodySmall)
                             }
                         },
+                        trailingIcon = if (asStop == null) null else { {
+                            val fav = asStop.key() in favKeys
+                            IconButton(onClick = { vm.toggleFavorite(asStop) }) {
+                                Icon(Icons.Default.Star, if (fav) "Remove favorite" else "Add favorite", tint = if (fav) star else quiet)
+                            }
+                        } },
                         onClick = {
                             if (editing == "from") vm.setFrom(p.toTripPlace()) else vm.setTo(p.toTripPlace())
                             editing = null
@@ -323,24 +357,42 @@ fun TripScreen() {
         }
         if (ui.loading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
         ui.error?.let { ErrorBanner(it, Modifier.padding(vertical = 8.dp)) }
-        if (ui.trips.isEmpty() && !ui.loading && saved.isNotEmpty()) {
-            Text("Saved trips", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-            saved.forEach { t ->
-                Row(Modifier.fillMaxWidth().clickable { vm.openSaved(t) }.padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(androidx.compose.material.icons.Icons.Default.Star, null,
-                        tint = se.martin.hinna.ui.theme.HinnaTheme.board.minutesNow, modifier = Modifier.padding(end = 10.dp))
-                    Text(t.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                }
-                HorizontalDivider()
-            }
-        }
-        if (ui.to == null && !ui.loading && saved.isEmpty()) Text(
-            "Where to? Search for a stop or an address. Tap the star to save a trip you make often.",
+        if (ui.to == null && !ui.loading && saved.isEmpty() && favs.isEmpty()) Text(
+            "Where to? Search for a stop or an address. Tap the star to save a trip you make often, " +
+                "or star a stop to have it here.",
             Modifier.padding(16.dp), color = Color.Gray)
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = ui.loadingEarlier, onRefresh = { vm.loadEarlier() }, modifier = Modifier.fillMaxSize(),
         ) { LazyColumn(Modifier.fillMaxSize()) {
+            if (ui.trips.isEmpty() && !ui.loading) {
+                if (saved.isNotEmpty()) item {
+                    Text("Saved trips", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                }
+                items(saved, key = { "trip" + it.key() }) { t ->
+                    Row(Modifier.fillMaxWidth().clickable { vm.openSaved(t) }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Star, null, tint = star, modifier = Modifier.padding(end = 10.dp))
+                        Text(t.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    }
+                    HorizontalDivider()
+                }
+                if (favs.isNotEmpty()) item {
+                    Text("Favorite stops", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                }
+                // Tap to travel there from your From (your location unless you picked one)
+                items(favs, key = { "stop" + it.key() }) { s ->
+                    Row(Modifier.fillMaxWidth().clickable { vm.setTo(s.toTripPlace()) }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("🚏", modifier = Modifier.padding(end = 10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(s.name, style = MaterialTheme.typography.bodyLarge)
+                            if (s.modes.isNotEmpty()) Text(s.modes.joinToString(" ") { TransitMode.of(it).emoji }, style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton(onClick = { vm.toggleFavorite(s) }) { Icon(Icons.Default.Star, "Remove favorite", tint = star) }
+                    }
+                    HorizontalDivider()
+                }
+            }
             if (ui.trips.isNotEmpty()) item {
                 Text("Pull down for earlier trips", style = MaterialTheme.typography.labelSmall, color = Color.Gray,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
