@@ -115,8 +115,8 @@ fun DepartureRow(d: Departure, now: Instant, onClick: (() -> Unit)? = null, note
                 color = if (d.cancelled) board.quiet else MaterialTheme.colorScheme.onSurface,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Buses and ferries stop at stop positions and piers, not platforms
-                if (mode != TransitMode.BUS && mode != TransitMode.FERRY) d.platform?.let { Text("Platform $it", style = MaterialTheme.typography.bodySmall, color = board.quiet) }
+                // Big stations have many bus stop positions (Gullmarsplan A–Z): say which one
+                platformLabel(mode, d.platform)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = board.quiet) }
                 if (d.delayMinutes > 0) Text("${d.delayMinutes} min late", style = MaterialTheme.typography.bodySmall, color = board.late)
             }
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1,
@@ -255,5 +255,15 @@ fun WalkLine(stop: se.martin.hinna.model.Stop, modifier: Modifier = Modifier) {
         (stop.walkM ?: stop.distanceM)?.let {
             Text((if (stop.walkM == null) "about " else "") + distanceText(it), style = MaterialTheme.typography.bodySmall, color = board.quiet)
         }
+    }
+}
+
+/** Where to board: a train or metro platform, a bus stop position (läge / holdeplass), or a ferry pier. */
+fun platformLabel(mode: TransitMode, p: String?): String? {
+    val v = p?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when (mode) {
+        TransitMode.BUS -> "Stop $v"
+        TransitMode.FERRY -> "Pier $v"
+        else -> "Platform $v"
     }
 }

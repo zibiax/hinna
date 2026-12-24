@@ -576,10 +576,9 @@ private fun TripDetail(t: Trip, onBack: () -> Unit, onVote: (Leg, Int) -> Unit, 
                         Column(Modifier.weight(1f)) {
                             Text(if (l.mode == "WALK") "Walk to ${l.to.name}" else "${l.transitMode.label} towards ${l.direction ?: l.to.name}",
                                 fontWeight = FontWeight.Bold)
-                            // Buses use stop positions, not platforms
-                            val showPlatform = l.transitMode != TransitMode.BUS && l.transitMode != TransitMode.FERRY && l.mode != "WALK"
+                            fun at(p: String?) = if (l.mode == "WALK") "" else se.martin.hinna.ui.common.platformLabel(l.transitMode, p)?.let { ", ${it.lowercase()}" } ?: ""
                             Text("${l.start?.let { clockFmt.format(parseTime(it)) } ?: ""} ${l.from.name}" +
-                                (l.from.platform?.takeIf { showPlatform }?.let { ", platform $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                                at(l.from.platform), style = MaterialTheme.typography.bodySmall)
                             if (l.mode != "WALK" && l.stops.isNotEmpty()) {
                                 var open by remember(l) { mutableStateOf(false) }
                                 Text(
@@ -598,7 +597,7 @@ private fun TripDetail(t: Trip, onBack: () -> Unit, onVote: (Leg, Int) -> Unit, 
                                 }
                             }
                             Text("${l.end?.let { clockFmt.format(parseTime(it)) } ?: ""} ${l.to.name}" +
-                                (l.to.platform?.takeIf { showPlatform }?.let { ", platform $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                                at(l.to.platform), style = MaterialTheme.typography.bodySmall)
                             if (l.ownTicket) Text("${l.operator ?: "This service"} needs its own ticket",
                                 style = MaterialTheme.typography.bodySmall, color = se.martin.hinna.ui.theme.HinnaTheme.board.late)
                         }

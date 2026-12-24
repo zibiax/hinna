@@ -519,6 +519,9 @@ func (s *Server) trips(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rankTrips(trips, fewest)
+	if !useEntur {
+		s.fillBusStopPositions(trips)
+	}
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
