@@ -260,7 +260,8 @@ fun WalkLine(stop: se.martin.hinna.model.Stop, modifier: Modifier = Modifier) {
 
 /** Where to board: a train or metro platform, a bus stop position (läge / holdeplass), or a ferry pier. */
 fun platformLabel(mode: TransitMode, p: String?): String? {
-    val v = p?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    // Stop letters are capitals on the signs: "N", not "n"
+    val v = p?.trim()?.takeIf { it.isNotEmpty() }?.let { if (it.length <= 2) it.uppercase() else it } ?: return null
     return when (mode) {
         TransitMode.BUS -> "Stop $v"
         TransitMode.FERRY -> "Pier $v"

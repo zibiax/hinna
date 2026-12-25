@@ -576,7 +576,7 @@ private fun TripDetail(t: Trip, onBack: () -> Unit, onVote: (Leg, Int) -> Unit, 
                         Column(Modifier.weight(1f)) {
                             Text(if (l.mode == "WALK") "Walk to ${l.to.name}" else "${l.transitMode.label} towards ${l.direction ?: l.to.name}",
                                 fontWeight = FontWeight.Bold)
-                            fun at(p: String?) = if (l.mode == "WALK") "" else se.martin.hinna.ui.common.platformLabel(l.transitMode, p)?.let { ", ${it.lowercase()}" } ?: ""
+                            fun at(p: String?) = if (l.mode == "WALK") "" else se.martin.hinna.ui.common.platformLabel(l.transitMode, p)?.let { ", " + it.replaceFirstChar(Char::lowercaseChar) } ?: ""
                             Text("${l.start?.let { clockFmt.format(parseTime(it)) } ?: ""} ${l.from.name}" +
                                 at(l.from.platform), style = MaterialTheme.typography.bodySmall)
                             if (l.mode != "WALK" && l.stops.isNotEmpty()) {
