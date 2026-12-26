@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy – Hinna</title>
+<meta name="description" content="What the Hinna app and hinna.evenbom.se do with your location and other data.">
+<meta name="theme-color" content="#0F1C2B">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F1C2B'/%3E%3Ctext x='16' y='23' font-family='sans-serif' font-weight='800' font-size='20' fill='%23FFB61E' text-anchor='middle'%3EH%3C/text%3E%3C/svg%3E">
+<style>
+@font-face {
+  font-family: "Overpass";
+  src: url("/overpass.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+:root {
+  --night: #0F1C2B; --panel: #172A3D; --frost: #E6EDF3; --slate: #8DA2B5; --rule: #263D55; --signal: #8EC1F0;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root { --night: #F7F9FA; --panel: #E8ECEF; --frost: #12202E; --slate: #52657A; --rule: #C5CFD8; --signal: #1F5F99; color-scheme: light; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--night); color: var(--frost);
+  font-family: "Overpass", system-ui, sans-serif; font-size: 1.0625rem; line-height: 1.6;
+}
+a { color: var(--signal); text-underline-offset: 0.18em; }
+a:focus-visible { outline: 3px solid var(--signal); outline-offset: 3px; border-radius: 4px; }
+main { max-width: 40rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+.home { font-weight: 800; text-decoration: none; font-size: 1.25rem; }
+h1 { font-size: 2.5rem; line-height: 1.1; letter-spacing: -0.02em; margin: 2rem 0 0.5rem; }
+.updated { color: var(--slate); margin: 0 0 2rem; }
+h2 { font-size: 1.25rem; margin: 2.25rem 0 0.5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
+ul { padding-left: 1.25rem; }
+li { margin: 0.35rem 0; }
+.short { background: var(--panel); border-radius: 12px; padding: 1rem 1.25rem; }
+.short p { margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <a class="home" href="/">Hinna</a>
+  <h1>Privacy</h1>
+  <p class="updated">Updated 26 December 2026. Applies to the Hinna Android app and hinna.evenbom.se.</p>
+
+  <div class="short">
+    <p>Hinna has no accounts, ads, analytics or crash reporting. Your location is sent to the Hinna server only to find stops and plan trips, and isn't stored there. Favorites, saved trips and settings stay on your phone.</p>
+  </div>
+
+  <h2>Your location</h2>
+  <ul>
+    <li>When you open Nearby, plan a trip from where you are, or a widget refreshes, the app sends your position to the Hinna server at hinna.evenbom.se. The server uses it to find the closest stops or plan the trip, and then forgets it. Its logs record which kind of request was made, the result and how long it took, not your position.</li>
+    <li>To answer, the server asks the timetable services: Trafiklab and ResRobot in Sweden, Entur in Norway, Photon (komoot) for address search and the FOSSGIS Valhalla router for walking distances. They receive the coordinates or stops from the Hinna server, not your phone's address.</li>
+    <li>Widgets can follow you only if you choose "Allow all the time" for location. Hinna then listens for positions other apps already asked for, and refreshes the widget when you have moved about 200 m. It doesn't turn on GPS in the background by itself. Without that permission the widgets use where you last opened Hinna.</li>
+  </ul>
+
+  <h2>What stays on your phone</h2>
+  <p>Favorite stops, saved trips, lines you follow, settings and your last known position are stored only in the app. Uninstalling Hinna removes them.</p>
+
+  <h2>The map</h2>
+  <p>Map tiles load straight from OpenFreeMap (tiles.openfreemap.org), so OpenFreeMap sees your IP address and which map area you look at, like any website you visit.</p>
+
+  <h2>Feedback you send</h2>
+  <p>If you send feedback from the app, the server stores your message, the reply address if you give one, the app and Android version and phone model if you leave "include details" on, and your IP address (to stop spam). It is emailed to hinna@evenbom.se. Votes on boarding positions ("was this right?") are stored without anything that identifies you.</p>
+
+  <h2>Network and limits</h2>
+  <p>hinna.evenbom.se runs behind Cloudflare, which handles the connection and sees your IP address. To share the timetable services fairly, the server counts requests per IP address for one minute at a time, in memory only.</p>
+
+  <h2>Your rights</h2>
+  <p>To see or delete feedback you have sent, or for any question about this page, email <a href="mailto:hinna@evenbom.se?subject=Hinna%20privacy">hinna@evenbom.se</a>. You can also complain to the Swedish Authority for Privacy Protection (IMY). Hinna is open source: you can read exactly what the app and the server do at <a href="https://github.com/zibiax/hinna">github.com/zibiax/hinna</a>.</p>
+</main>
+</body>
+</html>

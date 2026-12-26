@@ -1,0 +1,28 @@
+# Metadata for F-Droid's fdroiddata repository (https://gitlab.com/fdroid/fdroiddata).
+# Submit it as metadata/se.evenbom.hinna.yml in a merge request there; see fdroid/README.md.
+Categories:
+  - Navigation
+License: GPL-3.0-only
+AuthorEmail: hinna@evenbom.se
+WebSite: https://hinna.evenbom.se
+SourceCode: https://github.com/zibiax/hinna
+IssueTracker: https://github.com/zibiax/hinna/issues
+Changelog: https://github.com/zibiax/hinna/releases
+
+AutoName: Hinna
+
+RepoType: git
+Repo: https://github.com/zibiax/hinna.git
+
+Builds:
+  - versionName: 0.3.0
+    versionCode: 300
+    commit: v0.3.0
+    subdir: android/app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 0.3.0
+CurrentVersionCode: 300

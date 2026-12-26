@@ -1,0 +1,6 @@
+• First store release
+• Starred stops as quick picks in Trip, and a star on stop search results
+• Bus departures and trip steps show which stop letter the bus leaves from
+• Closest stop widget follows your location
+• Fewest changes option for trips
+• UL ticket button shows for UL trips

@@ -25,6 +25,7 @@ import (
 
 type Server struct {
 	cfg         Config
+	limit       *ipLimiter
 	db          *sql.DB
 	se          *Sweden
 	no          *Norway
@@ -68,7 +69,7 @@ func main() {
 	usage = NewUsage(db)
 	layouts := NewLayouts(cfg, db)
 	s := &Server{
-		cfg: cfg, db: db, se: NewSweden(cfg, db), no: &Norway{cfg}, layouts: layouts,
+		cfg: cfg, limit: newIPLimiter(cfg.RatePerMinute), db: db, se: NewSweden(cfg, db), no: &Norway{cfg}, layouts: layouts,
 		advisor: &Advisor{db: db, layouts: layouts},
 		vehicles: func() *Vehicles {
 			v := NewVehicles(cfg, &Norway{cfg})
@@ -97,8 +98,8 @@ func main() {
 		srv.Shutdown(sctx)
 		usage.flush()
 	}()
-	log.Printf("hinna backend listening on %s (trafiklab: %v, resrobot: %v, gtfs-rt: %v, gtfs-static: %v, app token: %v)",
-		cfg.Listen, cfg.TrafiklabKey != "", cfg.ResRobotKey != "", cfg.GTFSRTKey != "", cfg.GTFSStaticKey != "", cfg.AppToken != "")
+	log.Printf("hinna backend listening on %s (trafiklab: %v, resrobot: %v, gtfs-rt: %v, gtfs-static: %v, rate limit: %d/min per IP)",
+		cfg.Listen, cfg.TrafiklabKey != "", cfg.ResRobotKey != "", cfg.GTFSRTKey != "", cfg.GTFSStaticKey != "", cfg.RatePerMinute)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
@@ -151,9 +152,11 @@ func (s *Server) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		p := r.URL.Path
-		if s.cfg.AppToken != "" && strings.HasPrefix(p, "/api/") && p != "/api/health" && !strings.HasPrefix(p, "/api/admin/") {
-			if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-App-Token")), []byte(s.cfg.AppToken)) != 1 {
-				writeErr(w, 401, "unauthorized")
+		// No app token: the app is open source, so it would be no secret. A per-IP limit protects the
+		// upstream quotas instead. Admin endpoints keep their own token.
+		if (strings.HasPrefix(p, "/api/") && p != "/api/health" && !strings.HasPrefix(p, "/api/admin/")) || strings.HasPrefix(p, "/web/") {
+			if ok, retry := s.limit.allow(clientIP(r), time.Now()); !ok {
+				s.limit.tooMany(w, retry)
 				return
 			}
 		}
@@ -223,7 +226,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "se_stops": stops, "layouts": layouts,
 		"keys": map[string]bool{"trafiklab": s.cfg.TrafiklabKey != "", "resrobot": s.cfg.ResRobotKey != "",
 			"gtfs_rt": s.cfg.GTFSRTKey != "", "gtfs_static": s.cfg.GTFSStaticKey != ""},
-		"auth": s.cfg.AppToken != ""})
+		"rate_limit_per_minute": s.cfg.RatePerMinute})
 }
 
 func (s *Server) nearby(w http.ResponseWriter, r *http.Request) {

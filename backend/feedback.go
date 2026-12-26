@@ -134,14 +134,6 @@ func NewFeedback(db *sql.DB) *Feedback {
 	return f
 }
 
-func clientIP(r *http.Request) string {
-	if xf := r.Header.Get("X-Forwarded-For"); xf != "" {
-		return strings.TrimSpace(strings.Split(xf, ",")[0])
-	}
-	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	return host
-}
-
 func (f *Feedback) allow(ip string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()

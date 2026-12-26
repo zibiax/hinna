@@ -16,9 +16,8 @@ val localProps = Properties().apply {
 fun prop(key: String, envKey: String, default: String? = null): String? =
     System.getenv(envKey)?.takeIf { it.isNotBlank() } ?: localProps.getProperty(key) ?: default
 
-// CI sets these: HINNA_VERSION_CODE = run number, HINNA_VERSION_NAME = tag without the "v"
-val ciVersionCode = System.getenv("HINNA_VERSION_CODE")?.toIntOrNull()
-val ciVersionName = System.getenv("HINNA_VERSION_NAME")?.takeIf { it.isNotBlank() }
+// Untagged CI builds add a suffix to versionName (0.3.0-ci.57-abc1234) to tell them from releases
+val ciVersionSuffix = System.getenv("HINNA_VERSION_SUFFIX")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "se.martin.hinna"
@@ -26,18 +25,24 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "se.martin.hinna"
+        // The Kotlin package stays se.martin.hinna (namespace); this is the ID stores and Android know
+        applicationId = "se.evenbom.hinna"
         minSdk = 26
         targetSdk = 36
-        versionCode = ciVersionCode ?: 1
-        versionName = ciVersionName ?: "0.1.0"
-        // Only the backend URL and its app token live in the APK. Trafiklab keys stay on the server.
-        buildConfigField("String", "BACKEND_URL", "\"${prop("hinna.backendUrl", "HINNA_BACKEND_URL", "http://127.0.0.1:8090")}\"")
+        // The version lives here, not in CI, so F-Droid's builds get the same numbers; keep both as plain
+        // literals, F-Droid's update checker reads them as text. For a release, bump both and tag
+        // v<versionName>: the workflow refuses a tag that doesn't match.
+        // versionCode = major * 10000 + minor * 100 + patch
+        versionCode = 300
+        versionName = "0.3.0"
+        // Only the backend URL lives in the APK (changeable in Settings). Trafiklab keys stay on the
+        // server. The app token is optional: the public backend doesn't need one.
+        buildConfigField("String", "BACKEND_URL", "\"${prop("hinna.backendUrl", "HINNA_BACKEND_URL", "https://hinna.evenbom.se")}\"")
         buildConfigField("String", "APP_TOKEN", "\"${prop("hinna.appToken", "HINNA_APP_TOKEN", "")}\"")
     }
 
-    // Release key: a keystore file plus passwords, from local.properties or CI env. Without one,
-    // release builds fall back to the debug key (installable, but not upgradable from CI builds).
+    // Release key: a keystore file plus passwords, from local.properties or CI env. Without one the
+    // release APK is unsigned: that's what F-Droid builds and then signs with its own key.
     val keystore = prop("hinna.keystore", "HINNA_KEYSTORE")?.let { rootProject.file(it) }?.takeIf { it.exists() }
     signingConfigs {
         if (keystore != null) create("release") {
@@ -58,7 +63,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
+            ciVersionSuffix?.let { versionNameSuffix = "-$it" }
         }
     }
     buildFeatures {
@@ -68,6 +74,12 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    // No Google-encrypted dependency list in the APK: F-Droid and IzzyOnDroid can't read it and flag it.
+    // Play doesn't need it either.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "META-INF/INDEX.LIST", "META-INF/io.netty.versions.properties")

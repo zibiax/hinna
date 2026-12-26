@@ -1,0 +1,30 @@
+Hinna shows public transport departures where you are, in all of Sweden and Norway, and tells you which part of the platform to stand on so you're by the right door when you get off.
+
+<b>Nearby</b>
+• The closest stop for each kind of transport, with live departures and delays
+• Big stations show which platform or bus stop letter each departure leaves from
+• Out in the countryside, kinds of transport with nothing leaving in the next hour are left out
+• Star stops to keep them at the top
+
+<b>Trips</b>
+• Plan from where you are, a stop or an address, now or at a later time
+• Choose the quickest trip or the one with the fewest changes
+• Leave out a line you don't want to take
+• Save trips you make often, and pick starred stops as From or To
+• Which car to board and where to stand, so the exit at your stop is right in front of you
+• Opens the right ticket app for the trip: SL, UL, Västtrafik, Skånetrafiken, Ruter and others
+
+<b>Map</b>
+• Stops and live vehicles on an OpenStreetMap map
+
+<b>Widgets</b>
+• Closest stop: follows you and shows the next departures from where you are, or from a stop you choose
+• Nearby: the next departure of each kind of transport around you
+• Commute: when to leave, which line, and where to board
+
+<b>Disruptions</b>
+• Notifications about disruptions on the lines you follow and at your favorite stops
+
+Hinna needs no Google Play Services and works on de-Googled phones such as GrapheneOS. It has no ads, no accounts and no tracking.
+
+Timetables and real-time data come from Trafiklab and ResRobot (Sweden) and Entur (Norway) through the Hinna server, which is also open source. Map data © OpenStreetMap contributors, tiles by OpenFreeMap.

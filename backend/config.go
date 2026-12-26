@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -10,7 +11,7 @@ type Config struct {
 	TrafiklabKey    string
 	ResRobotKey     string
 	EnturClientName string
-	AppToken        string
+	RatePerMinute   int // requests per client IP per minute on /api and /web; 0 = no limit
 	AdminToken      string
 	DBPath          string
 	SeedDir         string
@@ -45,6 +46,13 @@ func env(k, def string) string {
 	return def
 }
 
+func envInt(k string, def int) int {
+	if n, err := strconv.Atoi(env(k, "")); err == nil {
+		return n
+	}
+	return def
+}
+
 func loadConfig() Config {
 	var err error
 	if tzSE, err = time.LoadLocation("Europe/Stockholm"); err != nil {
@@ -54,7 +62,7 @@ func loadConfig() Config {
 		TrafiklabKey:    env("TRAFIKLAB_REALTIME_KEY", ""),
 		ResRobotKey:     env("RESROBOT_KEY", ""),
 		EnturClientName: env("ENTUR_CLIENT_NAME", "martin-hinna"),
-		AppToken:        env("APP_TOKEN", ""),
+		RatePerMinute:   envInt("RATE_LIMIT_PER_MINUTE", 300),
 		AdminToken:      env("ADMIN_TOKEN", ""),
 		DBPath:          env("HINNA_DB", "/data/hinna.sqlite"),
 		SeedDir:         env("HINNA_SEED_DIR", "seed"),

@@ -16,7 +16,7 @@ hinna/
 ## Backend
 
 ```sh
-cp .env.example .env        # add Trafiklab keys, set APP_TOKEN / ADMIN_TOKEN
+cp .env.example .env        # add Trafiklab keys, set ADMIN_TOKEN
 docker compose up -d --build
 curl localhost:8090/api/health
 ```
@@ -57,7 +57,7 @@ docker compose pull && docker compose up -d
 
 Watchtower on the Pi then picks up new images by itself (it polls every 15 min).
 
-### API (all under `/api`, header `X-App-Token` when `APP_TOKEN` is set)
+### API (all under `/api`, rate-limited per IP: `RATE_LIMIT_PER_MINUTE`, default 300)
 
 | Endpoint | |
 |---|---|
@@ -108,28 +108,32 @@ Needs the Android SDK (`ANDROID_HOME`) and JDK 17.
 
 ```sh
 cd android
-# local.properties: sdk.dir, hinna.backendUrl, hinna.appToken (defaults for the Settings screen)
+# local.properties: sdk.dir, optionally hinna.backendUrl (default https://hinna.evenbom.se)
 ./gradlew assembleDebug            # also runs checkNoGms: fails if Play Services/Firebase sneak in
 adb reverse tcp:8090 tcp:8090      # phone on USB reaches the backend at 127.0.0.1:8090
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Debug builds install as `se.martin.hinna.debug`, next to the release app.
+Release builds are `se.evenbom.hinna`; debug builds install as `se.evenbom.hinna.debug`, next to it.
+(The Kotlin package is still `se.martin.hinna`.)
 
 **Releases:** `.github/workflows/android.yml` builds a signed, minified APK on every push to
 `master` that touches `android/` (download it from the workflow run), and publishes a GitHub
-Release when you push a tag:
+Release with the APK and an AAB (for Google Play) when you push a tag matching `versionName`
+in `android/app/build.gradle.kts`:
 
 ```sh
-git tag v0.2.0 && git push origin v0.2.0
+git tag v0.3.0 && git push origin v0.3.0
 ```
 
-Secrets: `HINNA_KEYSTORE_BASE64`, `HINNA_KEYSTORE_PASSWORD`, `HINNA_BACKEND_URL`, `HINNA_APP_TOKEN`.
+Store listings and how to publish on F-Droid, IzzyOnDroid and Google Play: `fdroid/README.md`.
+
+Secrets: `HINNA_KEYSTORE_BASE64`, `HINNA_KEYSTORE_PASSWORD`, `HINNA_BACKEND_URL`, `HINNA_ADMIN_TOKEN`.
 Local release builds read the same values from `local.properties` (`hinna.keystore`,
 `hinna.keystorePassword`, `hinna.keyAlias`). The keystore lives in `~/.config/hinna/release.jks`:
 back it up, because every future update must be signed with the same key.
 
-Backend URL and token can be changed in the app under Settings (gear on Nearby).
+The backend URL (and an optional token) can be changed in the app under Settings (gear on Nearby).
 For use away from home, put the backend behind HTTPS (Caddy, Cloudflare Tunnel, Tailscale).
 
 Features: Nearby (closest stop per mode, filter chips, favorites, 45 s auto-refresh),
@@ -143,3 +147,7 @@ GrapheneOS-safe: platform `LocationManager` only, MapLibre, no GMS/Firebase, `ge
 
 Map data © OpenStreetMap contributors (ODbL), tiles by OpenFreeMap. Transit data from
 Trafiklab.se (CC-BY 4.0) and Entur (NLOD). Address search by Photon (komoot).
+
+## License
+
+GPL-3.0-only. See `LICENSE`.
